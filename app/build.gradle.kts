@@ -16,8 +16,8 @@ android {
         applicationId = "app.nourish.diet"
         minSdk = 34
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     buildTypes {
@@ -57,6 +57,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.material.kolor)
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 
     debugImplementation(libs.androidx.ui.tooling)
 }

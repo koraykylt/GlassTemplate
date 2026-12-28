@@ -49,6 +49,7 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             .put("model", model)
             .put("store", false)
             .put("system_instruction", SCAN_PROMPT)
+            .put("generation_config", JSONObject().put("thinking_level", "low"))
             .put("input", JSONArray()
                 .put(JSONObject().put("type", "image").put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
                 .put(JSONObject().put("type", "text").put("text", "List every food and drink in this photo.")))
@@ -77,6 +78,7 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             .put("model", model)
             .put("store", true)
             .put("system_instruction", COACH_PROMPT + "\n\n" + context)
+            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 900))
             .put("input", message)
         if (previousId != null) body.put("previous_interaction_id", previousId)
         val res = post(body)
@@ -86,8 +88,9 @@ class GeminiClient(private val apiKey: String, private val model: String) {
     private suspend fun post(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) throw GeminiException("Add your Gemini API key in Goals first.")
         val conn = (URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 90_000
+            requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 45_000
             setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Api-Revision", "2026-05-20")
             setRequestProperty("x-goog-api-key", apiKey.trim())
         }
         try {
@@ -96,11 +99,14 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrNull()
-                throw GeminiException(msg ?: "Request failed ($code)")
+                throw GeminiException(msg ?: "Request failed (HTTP $code)")
             }
-            JSONObject(text)
+            try { JSONObject(text) } catch (_: Exception) {
+                throw GeminiException("Unexpected response format from Gemini.")
+            }
         } catch (e: GeminiException) { throw e
-        } catch (e: java.io.IOException) { throw GeminiException("Couldn't reach Gemini. Check your connection.")
+        } catch (_: java.net.SocketTimeoutException) { throw GeminiException("Gemini timed out. Check your connection or switch to Gemini Nano.")
+        } catch (_: java.io.IOException) { throw GeminiException("Couldn't reach Gemini. Check your connection.")
         } finally { conn.disconnect() }
     }
 
@@ -108,16 +114,25 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         val sb = StringBuilder()
         res.optJSONArray("steps")?.let { steps ->
             for (i in 0 until steps.length()) {
-                val s = steps.getJSONObject(i)
+                val s = steps.optJSONObject(i) ?: continue
                 if (s.optString("type") != "model_output") continue
                 val content = s.optJSONArray("content") ?: continue
-                for (j in 0 until content.length()) content.getJSONObject(j).takeIf { it.optString("type") == "text" }?.let { sb.append(it.optString("text")) }
+                for (j in 0 until content.length()) {
+                    content.optJSONObject(j)?.takeIf { it.optString("type") == "text" }?.let {
+                        sb.append(it.optString("text"))
+                    }
+                }
             }
         }
-        if (sb.isEmpty()) res.optJSONArray("outputs")?.let { o ->
-            for (i in 0 until o.length()) o.getJSONObject(i).takeIf { it.has("text") }?.let { sb.append(it.optString("text")) }
+        if (sb.isBlank()) res.optJSONArray("outputs")?.let { o ->
+            for (i in 0 until o.length()) o.optJSONObject(i)?.takeIf { it.has("text") }?.let { sb.append(it.optString("text")) }
         }
-        if (sb.isEmpty()) sb.append(res.optString("output_text"))
+        if (sb.isBlank()) res.optJSONArray("candidates")?.let { c ->
+            c.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.let { parts ->
+                for (i in 0 until parts.length()) parts.optJSONObject(i)?.optString("text")?.let { sb.append(it) }
+            }
+        }
+        if (sb.isBlank()) sb.append(res.optString("output_text"))
         if (sb.isBlank()) throw GeminiException("The AI returned an empty answer.")
         return sb.toString()
     }
@@ -133,7 +148,7 @@ Rules:
 - If the image contains no food, return an empty items list and say so in notes.
 - notes: one short sentence about the biggest uncertainty (hidden oil/butter, portion depth, etc)."""
 
-        private const val COACH_PROMPT = """You are Nourish Coach, a warm, concise nutrition coach inside a diet tracking app.
+        internal const val COACH_PROMPT = """You are Nourish Coach, a warm, concise nutrition coach inside a diet tracking app.
 - Use ONLY the user's numbers given below for calories, targets and progress. Never invent or round them differently; quote them exactly.
 - Reply in the same language the user writes in (English or Turkish). Keep advice familiar with Turkish cuisine, home cooking, and common portions (dilim, kase, adet, yemek kaşığı, tatlı kaşığı), while remaining globally helpful.
 - Keep advice practical and specific to what is left today (calories and macros). Prefer whole foods and the foods the user already logs. Always account for cooking fats (olive oil / butter) in recipes.

@@ -59,10 +59,11 @@ import dev.supergooey.materialglass.components.GlassFloatingToolbarDefaults
 import dev.supergooey.materialglass.components.GlassIconButton
 import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
 import dev.supergooey.materialglass.glass.GlassScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-data class ChatMsg(val fromUser: Boolean, val text: String, val error: Boolean = false)
+data class ChatMsg(val fromUser: Boolean, val text: String, val error: Boolean = false, val source: String? = null)
 
 /** The coach conversation, kept above the tabs so it survives switching away. */
 class CoachState {
@@ -73,17 +74,53 @@ class CoachState {
     fun reset() { messages.clear(); previousId = null }
 
     fun send(text: String, store: DietStore, scope: CoroutineScope) {
-        if (loading || text.isBlank()) return
-        messages += ChatMsg(true, text.trim())
+        val question = text.trim()
+        if (loading || question.isEmpty()) return
+        val history = messages.toList()
+        messages += ChatMsg(true, question)
         loading = true
         scope.launch {
             try {
-                val (reply, id) = GeminiClient(store.apiKey, store.model).chat(coachContext(store), text.trim(), previousId)
-                previousId = id ?: previousId
-                messages += ChatMsg(false, reply)
-            } catch (e: GeminiException) {
+                val context = coachContext(store)
+                when (store.aiMode) {
+                    1 -> {
+                        val reply = NanoClient.chat(context, question, history)
+                        messages += ChatMsg(false, reply, source = "On-device · Gemini Nano")
+                    }
+                    2 -> {
+                        val (reply, id) = GeminiClient(store.apiKey, store.model).chat(context, question, previousId)
+                        previousId = id ?: previousId
+                        messages += ChatMsg(false, reply, source = "Cloud · ${store.model}")
+                    }
+                    else -> {
+                        // Hybrid: Cloud first when a key is set, automatic on-device Nano fallback.
+                        if (store.apiKey.isNotBlank()) {
+                            try {
+                                val (reply, id) = GeminiClient(store.apiKey, store.model).chat(context, question, previousId)
+                                previousId = id ?: previousId
+                                messages += ChatMsg(false, reply, source = "Cloud · ${store.model}")
+                            } catch (cloudErr: Exception) {
+                                if (cloudErr is CancellationException) throw cloudErr
+                                if (NanoClient.status() == NanoClient.Availability.Available) {
+                                    val reply = NanoClient.chat(context, question, history)
+                                    messages += ChatMsg(false, reply, source = "Offline fallback · Gemini Nano")
+                                } else {
+                                    throw cloudErr
+                                }
+                            }
+                        } else {
+                            val reply = NanoClient.chat(context, question, history)
+                            messages += ChatMsg(false, reply, source = "On-device · Gemini Nano")
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 messages += ChatMsg(false, e.message ?: "Something went wrong.", error = true)
-            } finally { loading = false }
+            } finally {
+                loading = false
+            }
         }
     }
 }
@@ -220,6 +257,9 @@ private fun Bubble(m: ChatMsg) {
             ) {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Markdown(m.text, if (m.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
+                    if (!m.source.isNullOrBlank()) {
+                        Text(m.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

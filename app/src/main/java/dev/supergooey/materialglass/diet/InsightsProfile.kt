@@ -32,6 +32,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -43,10 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -279,13 +283,53 @@ fun GoalsScreen(store: DietStore) {
                 }
             }
             item {
+                val scope = rememberCoroutineScope()
+                var nanoStatus by remember { mutableStateOf<NanoClient.Availability?>(null) }
+                var nanoDetail by remember { mutableStateOf("") }
+                var downloading by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { nanoStatus = NanoClient.status() }
+
                 Card("Gemini AI") {
-                    Text("Powers the meal scanner and the coach. Create a free key at aistudio.google.com/apikey and paste it here. It stays on this device.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Engine mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Segmented(listOf("Hybrid", "Nano", "Cloud"), store.aiMode) { store.aiMode = it; store.save() }
+                    Text(
+                        when (store.aiMode) {
+                            1 -> "Uses your phone's on-device NPU (Gemini Nano) exclusively. Private and works offline."
+                            2 -> "Uses the Cloud Gemini API exclusively for the coach and meal scanner."
+                            else -> "Uses Cloud Gemini when online with a key, and falls back to on-device Gemini Nano offline or if a request fails."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    val statusText = when {
+                        nanoDetail.isNotBlank() -> nanoDetail
+                        nanoStatus == null -> "Checking Gemini Nano…"
+                        else -> nanoStatus!!.label
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("On-device Gemini Nano (NPU)", style = MaterialTheme.typography.labelLarge)
+                            Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (nanoStatus == NanoClient.Availability.Downloadable && !downloading) {
+                            FilledTonalButton({
+                                downloading = true
+                                scope.launch {
+                                    val ok = NanoClient.download { msg -> nanoDetail = msg }
+                                    nanoStatus = if (ok) NanoClient.Availability.Available else NanoClient.status()
+                                    downloading = false
+                                }
+                            }) { Text("Download") }
+                        }
+                    }
+
+                    Text("Cloud API key (stored only on this device). Never share your key in chats or public repos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
                         store.apiKey, { store.apiKey = it.trim(); store.save() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("API key") },
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
-                    OutlinedTextField(store.model, { store.model = it.trim(); store.save() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Model") })
+                    OutlinedTextField(store.model, { store.model = it.trim(); store.save() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cloud model (default: gemini-4-hydrogen)") })
                 }
             }
         }

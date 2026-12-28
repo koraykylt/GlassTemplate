@@ -177,7 +177,9 @@ class DietStore(context: Context) {
     var themeMode by mutableIntStateOf(0)
 
     var apiKey by mutableStateOf("")
-    var model by mutableStateOf("gemini-helium")
+    var model by mutableStateOf("gemini-4-hydrogen")
+    /** 0 = Hybrid (Cloud with Gemini Nano offline/fallback), 1 = On-device Nano, 2 = Cloud only. */
+    var aiMode by mutableIntStateOf(0)
 
     val targets: Targets get() = Nutrition.targets(profile)
     val today: Long get() = LocalDate.now().toEpochDay()
@@ -244,7 +246,7 @@ class DietStore(context: Context) {
             .putString("activity", profile.activity.name).putString("goalType", profile.goal.name).putFloat("rate", profile.rateKgPerWeek)
             .putBoolean("profileSet", profileSet).putInt("waterGoal", waterGoal)
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
-            .putString("apiKey", apiKey).putString("model", model)
+            .putString("apiKey", apiKey).putString("model", model).putInt("aiMode", aiMode)
             .apply()
     }
 
@@ -269,7 +271,9 @@ class DietStore(context: Context) {
         seedIndex = intPref("seed", -1)
         themeMode = intPref("themeMode", 0)
         apiKey = stringPref("apiKey", "")
-        model = stringPref("model", "gemini-helium")
+        val savedModel = stringPref("model", "gemini-4-hydrogen").trim()
+        model = if (savedModel.isBlank() || savedModel == "gemini-helium") "gemini-4-hydrogen" else savedModel
+        aiMode = intPref("aiMode", 0).coerceIn(0, 2)
     }
 
     private fun load(raw: String) {
