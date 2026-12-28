@@ -270,20 +270,23 @@ private fun NeuralThinkingCard(isNano: Boolean) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
-    val container = MaterialTheme.colorScheme.surfaceContainer
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+    val secondaryContainer = MaterialTheme.colorScheme.secondaryContainer
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val onSurface = MaterialTheme.colorScheme.onSurface
 
     val transition = rememberInfiniteTransition(label = "neural")
-    val phase by transition.animateFloat(
+    val flow by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "phase",
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "flow",
     )
     val breathe by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = 0.93f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breathe",
     )
     val spin by transition.animateFloat(
@@ -295,7 +298,7 @@ private fun NeuralThinkingCard(isNano: Boolean) {
     val shimmer by transition.animateFloat(
         initialValue = -0.4f,
         targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Restart),
         label = "shimmer",
     )
 
@@ -306,10 +309,13 @@ private fun NeuralThinkingCard(isNano: Boolean) {
     var statusIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(statuses) {
         while (true) {
-            delay(1700)
+            delay(1800)
             statusIndex = (statusIndex + 1) % statuses.size
         }
     }
+
+    val bubbleShape = RoundedCornerShape(8.dp, 28.dp, 28.dp, 28.dp)
+    val angleRad = (flow * 2.0 * PI).toFloat()
 
     Row(
         Modifier.padding(start = 16.dp, end = 24.dp),
@@ -343,109 +349,80 @@ private fun NeuralThinkingCard(isNano: Boolean) {
             }
         }
 
-        Surface(
-            Modifier.widthIn(max = 320.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp, 28.dp, 28.dp, 28.dp),
-            color = container,
+        // Message box with the same smooth shifting Material You gradient effect as the avatar.
+        Box(
+            Modifier
+                .widthIn(max = 300.dp)
+                .fillMaxWidth()
+                .clip(bubbleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.55f),
+                            tertiary.copy(alpha = 0.55f),
+                            secondary.copy(alpha = 0.55f),
+                            primary.copy(alpha = 0.55f),
+                        ),
+                        start = Offset(
+                            x = 180f + 180f * cos(angleRad),
+                            y = 80f + 80f * sin(angleRad),
+                        ),
+                        end = Offset(
+                            x = 180f - 180f * cos(angleRad),
+                            y = 80f - 80f * sin(angleRad),
+                        ),
+                    ),
+                )
+                .padding(1.5.dp)
+                .clip(RoundedCornerShape(7.dp, 26.5.dp, 26.5.dp, 26.5.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            primaryContainer.copy(alpha = 0.72f),
+                            tertiaryContainer.copy(alpha = 0.72f),
+                            secondaryContainer.copy(alpha = 0.68f),
+                            primaryContainer.copy(alpha = 0.72f),
+                        ),
+                        start = Offset(
+                            x = 240f + 240f * cos(angleRad),
+                            y = 110f + 110f * sin(angleRad),
+                        ),
+                        end = Offset(
+                            x = 240f - 240f * cos(angleRad),
+                            y = 110f - 110f * sin(angleRad),
+                        ),
+                    ),
+                ),
         ) {
             Column(
-                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 // Status line with smooth crossfade.
                 Crossfade(targetState = statuses[statusIndex], label = "status") { text ->
                     Text(
                         text,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = primary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onSurface,
                     )
-                }
-
-                // Live neural constellation canvas with traveling signal pulses.
-                Canvas(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(track.copy(alpha = 0.45f)),
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val tau = (2.0 * PI).toFloat()
-
-                    val baseNodes = listOf(
-                        Offset(0.10f, 0.28f), Offset(0.10f, 0.72f),
-                        Offset(0.36f, 0.20f), Offset(0.38f, 0.50f), Offset(0.35f, 0.80f),
-                        Offset(0.64f, 0.24f), Offset(0.66f, 0.54f), Offset(0.63f, 0.80f),
-                        Offset(0.90f, 0.36f), Offset(0.90f, 0.66f),
-                    )
-                    val nodes = baseNodes.mapIndexed { i, n ->
-                        val angle = phase * tau + i * 0.9f
-                        Offset(
-                            x = (n.x + 0.015f * cos(angle)) * w,
-                            y = (n.y + 0.05f * sin(angle * 1.1f)) * h,
-                        )
-                    }
-                    val edges = listOf(
-                        0 to 2, 0 to 3, 1 to 3, 1 to 4,
-                        2 to 5, 2 to 6, 3 to 5, 3 to 6, 3 to 7, 4 to 6, 4 to 7,
-                        5 to 8, 6 to 8, 6 to 9, 7 to 9,
-                    )
-
-                    edges.forEachIndexed { idx, (a, b) ->
-                        val start = nodes[a]
-                        val end = nodes[b]
-                        val edgeColor = when (idx % 3) { 0 -> primary; 1 -> secondary; else -> tertiary }
-                        val wave = (phase + idx * 0.07f) % 1f
-                        drawLine(
-                            color = edgeColor.copy(alpha = 0.22f + 0.16f * sin(wave * tau)),
-                            start = start,
-                            end = end,
-                            strokeWidth = 1.6.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        // Traveling glowing impulse along each synapse.
-                        val pulsePos = Offset(
-                            x = start.x + (end.x - start.x) * wave,
-                            y = start.y + (end.y - start.y) * wave,
-                        )
-                        drawCircle(
-                            color = edgeColor.copy(alpha = (1f - kotlin.math.abs(wave - 0.5f) * 2f).coerceIn(0f, 0.9f)),
-                            radius = 2.6.dp.toPx(),
-                            center = pulsePos,
-                        )
-                    }
-
-                    nodes.forEachIndexed { i, pt ->
-                        val nodeColor = when (i % 3) { 0 -> primary; 1 -> secondary; else -> tertiary }
-                        val pulse = 0.5f + 0.5f * sin((phase * 2f + i * 0.35f) * tau)
-                        drawCircle(
-                            color = nodeColor.copy(alpha = 0.18f + 0.22f * pulse),
-                            radius = (5.5f + 2.5f * pulse).dp.toPx(),
-                            center = pt,
-                        )
-                        drawCircle(
-                            color = nodeColor,
-                            radius = (2.8f + 0.9f * pulse).dp.toPx(),
-                            center = pt,
-                        )
-                    }
                 }
 
                 // Soft shimmering response skeleton lines.
-                listOf(1.0f, 0.86f, 0.62f).forEachIndexed { i, fraction ->
+                listOf(1.0f, 0.84f, 0.58f).forEachIndexed { i, fraction ->
                     val offset = shimmer - i * 0.14f
-                    Canvas(Modifier.fillMaxWidth(fraction).height(8.dp)) {
+                    Canvas(Modifier.fillMaxWidth(fraction).height(9.dp)) {
                         val brush = Brush.horizontalGradient(
                             colors = listOf(
-                                track.copy(alpha = 0.45f),
-                                primary.copy(alpha = 0.38f),
-                                tertiary.copy(alpha = 0.32f),
-                                track.copy(alpha = 0.45f),
+                                track.copy(alpha = 0.35f),
+                                primary.copy(alpha = 0.42f),
+                                tertiary.copy(alpha = 0.36f),
+                                secondary.copy(alpha = 0.32f),
+                                track.copy(alpha = 0.35f),
                             ),
-                            startX = (offset - 0.45f) * size.width,
-                            endX = (offset + 0.45f) * size.width,
+                            startX = (offset - 0.5f) * size.width,
+                            endX = (offset + 0.5f) * size.width,
                         )
                         drawRoundRect(
                             brush = brush,
