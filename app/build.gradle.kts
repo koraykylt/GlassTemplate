@@ -14,10 +14,10 @@ android {
 
     defaultConfig {
         applicationId = "app.nourish.diet"
-        minSdk = 34
+        minSdk = 31
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.9.1"
+        versionCode = 12
+        versionName = "2.0"
     }
 
     buildTypes {

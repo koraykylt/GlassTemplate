@@ -195,7 +195,12 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
  * how far the shader can reach, instead of the whole scope.
  */
 private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
-    private val shader = RuntimeShader(GlassShaderSource)
+    private val shader: RuntimeShader? =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(GlassShaderSource)
+        } else {
+            null
+        }
 
     fun DrawScope.draw(batch: GlassBatch, appearance: GlassAppearance, scopeBounds: IntRect) {
         // The group's radius is every member's floor.
@@ -211,9 +216,34 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
             .intersect(scopeBounds)
         if (bounds.isEmpty) return
 
-        shader.setGlassAppearanceUniforms(this, appearance)
-        shader.setGlassGeometryUniforms(shapes, Offset(bounds.left.toFloat(), bounds.top.toFloat()))
-        with(surface) { draw(bounds, glassRenderEffect(shader, blurRadiusPx)) }
+        val s = shader
+        if (s != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            s.setGlassAppearanceUniforms(this, appearance)
+            s.setGlassGeometryUniforms(shapes, Offset(bounds.left.toFloat(), bounds.top.toFloat()))
+            with(surface) { draw(bounds, glassRenderEffect(s, blurRadiusPx)) }
+        } else {
+            // Android 12 / HarmonyOS 4.2 (API 31–32) fallback: clean tinted frosted capsule + subtle rim.
+            shapes.forEach { b ->
+                val topLeft = b.center - Offset(b.halfSize.width, b.halfSize.height)
+                val size = androidx.compose.ui.geometry.Size(b.halfSize.width * 2f, b.halfSize.height * 2f)
+                val maxR = minOf(b.halfSize.width, b.halfSize.height)
+                val r = b.cornerRadii.topLeft.coerceIn(0f, maxR)
+                val cr = androidx.compose.ui.geometry.CornerRadius(r, r)
+                val fill = if (b.tint.alpha > 0.01f) {
+                    b.tint.copy(alpha = (b.tint.alpha + 0.35f).coerceIn(0.45f, 0.92f))
+                } else {
+                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f)
+                }
+                drawRoundRect(color = fill, topLeft = topLeft, size = size, cornerRadius = cr)
+                drawRoundRect(
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.38f),
+                    topLeft = topLeft,
+                    size = size,
+                    cornerRadius = cr,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                )
+            }
+        }
     }
 
     fun release() = surface.release()
