@@ -13,7 +13,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.supergooey.materialglass"
+        applicationId = "app.nourish.diet"
         minSdk = 34
         targetSdk = 37
         versionCode = 1

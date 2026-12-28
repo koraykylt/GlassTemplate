@@ -1,6 +1,8 @@
-# Glass Template
+# Nourish
 
-Android (Jetpack Compose) starter app using the Material 3 Expressive + liquid-glass
+A diet tracker for Android built on the Material Glass design language
+(from [Rahkeen/MaterialGlass](https://github.com/Rahkeen/MaterialGlass), MIT).
+Install `dist/Nourish.apk` on Android 14+.
 design from [Rahkeen/MaterialGlass](https://github.com/Rahkeen/MaterialGlass) (MIT).
 
 - `glass/` – `GlassScope`, `glass` modifier, shader (needs API 34+)
