@@ -458,7 +458,7 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Text(
-                    "Nourish v1.6 (build 7)",
+                    "Nourish v1.7 (build 8)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
