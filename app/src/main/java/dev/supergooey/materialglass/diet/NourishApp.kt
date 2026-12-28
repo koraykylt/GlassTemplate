@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -73,11 +74,14 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private enum class Tab(val label: String) { Today("Today"), Insights("Insights"), Coach("Coach"), Goals("Goals") }
+private enum class Tab(val label: String) {
+    Today("Today"), Workout("Workout"), Insights("Insights"), Coach("Coach"), Goals("Goals"),
+}
 
 private sealed interface Overlay {
     data object None : Overlay
     data object Add : Overlay
+    class LogWorkout(val exercise: ExerciseType?) : Overlay
     class Scan(val bitmap: Bitmap, val jpeg: ByteArray) : Overlay
 }
 
@@ -144,6 +148,7 @@ fun NourishApp(store: DietStore) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 when (tab) {
                     Tab.Today -> TodayScreen(store, menu, onSetup = { tab = Tab.Goals })
+                    Tab.Workout -> WorkoutScreen(store, onLogWorkout = { ex -> overlay = Overlay.LogWorkout(ex) })
                     Tab.Insights -> InsightsScreen(store)
                     Tab.Coach -> CoachScreen(store, coach, onOpenGoals = { tab = Tab.Goals })
                     Tab.Goals -> GoalsScreen(store)
@@ -168,8 +173,11 @@ fun NourishApp(store: DietStore) {
                                 .windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp),
                         ) {
                             listOf(
-                                Tab.Today to Icons.Rounded.Restaurant, Tab.Insights to Icons.Rounded.AutoGraph,
-                                Tab.Coach to Icons.Rounded.AutoAwesome, Tab.Goals to Icons.Rounded.Tune,
+                                Tab.Today to Icons.Rounded.Restaurant,
+                                Tab.Workout to Icons.Rounded.FitnessCenter,
+                                Tab.Insights to Icons.Rounded.AutoGraph,
+                                Tab.Coach to Icons.Rounded.AutoAwesome,
+                                Tab.Goals to Icons.Rounded.Tune,
                             ).forEach { (t, icon) ->
                                 GlassToolbarItem(selected = tab == t, onClick = { tab = t; fabOpen = false }) { Icon(icon, t.label) }
                             }
@@ -190,6 +198,7 @@ fun NourishApp(store: DietStore) {
                         }
                     }
                     Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None })
+                    is Overlay.LogWorkout -> LogWorkoutScreen(store, o.exercise, onClose = { overlay = Overlay.None })
                     is Overlay.Scan -> ScanScreen(
                         store, o.bitmap, o.jpeg, onClose = { overlay = Overlay.None },
                         onRetake = { overlay = Overlay.None; scanWith { camera.launch(photoUri) } },

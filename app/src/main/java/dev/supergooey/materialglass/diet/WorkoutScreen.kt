@@ -1,0 +1,597 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package dev.supergooey.materialglass.diet
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.components.GlassButtonGroup
+import dev.supergooey.materialglass.components.GlassButtonSize
+import dev.supergooey.materialglass.components.GlassIconButton
+import dev.supergooey.materialglass.components.GlassSplitButton
+import dev.supergooey.materialglass.glass.GlassScope
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+/**
+ * Dedicated Workout tab: MET-based calorie burn summary, borderless equipment
+ * selector pills, equipment-matched quick starts, and recent workout logs.
+ */
+@Composable
+fun GlassScope.WorkoutScreen(
+    store: DietStore,
+    onLogWorkout: (ExerciseType?) -> Unit,
+) {
+    val todayBurned = store.burnedKcal(store.today)
+    val todayMin = store.workoutMinutes(store.today)
+    val todayCount = store.workouts.count { it.day == store.today }
+    val todayVolume = store.workouts.filter { it.day == store.today }.sumOf { it.volumeKg.toDouble() }.roundToInt()
+
+    val recommended = remember(store.equipment) {
+        if ("Full gym" in store.equipment) ExerciseCatalog.take(6)
+        else ExerciseCatalog.filter { it.equipment.isEmpty() || it.equipment.any { eq -> eq in store.equipment } }.take(6)
+    }
+
+    CollapsingScreen(
+        title = "Workout",
+        subtitle = "MET-calibrated burn · ${"%.1f".format(store.profile.weightKg)} kg body weight",
+        bottomClearance = 132.dp,
+    ) { listState, padding ->
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item("summary") {
+                Surface(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    shape = RoundedCornerShape(36.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(
+                        Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                "$todayBurned",
+                                style = Flex.style(700f, 50f),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "active kcal burned today",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            WorkoutStat("Minutes", "$todayMin")
+                            WorkoutStat("Sessions", "$todayCount")
+                            WorkoutStat("Volume", if (todayVolume > 0) "$todayVolume kg" else "—")
+                        }
+                        Text(
+                            "Net burn = (MET − 1) × weight × hrs (avoids double-counting BMR).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            onClick = { onLogWorkout(null) },
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(vertical = 14.dp, horizontal = 20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary)
+                                Spacer(Modifier.padding(start = 6.dp))
+                                Text(
+                                    "Log workout",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item("equipment") {
+                Surface(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Your equipment", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EquipmentOptions.forEach { eq ->
+                                PillToggle(
+                                    label = eq,
+                                    selected = eq in store.equipment,
+                                    onClick = { store.toggleEquipment(eq) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item("quick_header") {
+                Text(
+                    "Suggested for your setup",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp),
+                )
+            }
+
+            items(recommended, key = { "rec-${it.id}" }) { ex ->
+                val est = WorkoutCalc.estimate(ex, store.profile.weightKg, ex.defaultMinutes, WorkoutIntensity.Moderate)
+                Surface(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clickable { onLogWorkout(ex) },
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    Row(
+                        Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        FoodBadge(ex.emoji, seed = ex.id.hashCode())
+                        Column(Modifier.weight(1f)) {
+                            Text(ex.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Text(
+                                "${ex.defaultMinutes} min · MET ${"%.1f".format(ex.met)} · ${ex.category.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${est.netKcal.roundToInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("kcal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            item("recent_header") {
+                Text(
+                    "Recent workouts",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp),
+                )
+            }
+
+            if (store.workouts.isEmpty()) {
+                item("empty") {
+                    Text(
+                        "No workouts logged yet. Tap Log workout or pick an activity above.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                }
+            } else {
+                items(store.workouts, key = { it.id }) { w ->
+                    Surface(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Row(
+                            Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            FoodBadge(w.emoji, seed = w.name.hashCode())
+                            Column(Modifier.weight(1f)) {
+                                Text(w.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                val details = buildList {
+                                    if (w.day != store.today) add(LocalDate.ofEpochDay(w.day).toString())
+                                    add("${w.minutes} min")
+                                    if (w.setsReps.isNotBlank()) add(w.setsReps)
+                                    if (w.volumeKg > 0f) add("${w.volumeKg.roundToInt()} kg vol")
+                                    if (w.met > 0f) add("MET ${"%.1f".format(w.met)}")
+                                }.joinToString(" · ")
+                                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("${w.kcalBurned}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("kcal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton({ store.removeWorkout(w.id) }) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove workout", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkoutStat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Full-screen liquid-glass MET workout calculator & logger (replaces the old boxy AlertDialog).
+ */
+@Composable
+fun GlassScope.LogWorkoutScreen(
+    store: DietStore,
+    initialExercise: ExerciseType?,
+    onClose: () -> Unit,
+) {
+    var selected by remember { mutableStateOf(initialExercise) }
+    var category by remember { mutableStateOf<ExerciseCategory?>(null) }
+    var minutes by remember { mutableIntStateOf(initialExercise?.defaultMinutes ?: 35) }
+    var intensity by remember { mutableStateOf(WorkoutIntensity.Moderate) }
+    var sets by remember { mutableIntStateOf(initialExercise?.defaultSets ?: 3) }
+    var reps by remember { mutableIntStateOf(initialExercise?.defaultReps ?: 10) }
+    var loadKg by remember { mutableFloatStateOf(0f) }
+    var customName by remember { mutableStateOf("") }
+    var useGross by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (selected != null && initialExercise == null) {
+            selected = null
+        } else {
+            onClose()
+        }
+    }
+
+    fun pick(ex: ExerciseType) {
+        selected = ex
+        minutes = ex.defaultMinutes
+        sets = ex.defaultSets
+        reps = ex.defaultReps
+        loadKg = 0f
+        customName = ""
+    }
+
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val active = selected
+
+    Box(Modifier.fillMaxSize().background(surfaceColor)) {
+        if (active == null) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassIconButton(
+                        onClick = onClose,
+                        size = GlassButtonSize.Small,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tintAlpha = 0.25f,
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    Text("Log workout", style = Flex.style(700f, 28f))
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PillToggle("All", category == null, { category = null })
+                    ExerciseCategory.entries.forEach { cat ->
+                        PillToggle(cat.label, category == cat, { category = cat })
+                    }
+                }
+
+                val list = ExerciseCatalog.filter { category == null || it.category == category }
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(list, key = { it.id }) { ex ->
+                        val est = WorkoutCalc.estimate(ex, store.profile.weightKg, ex.defaultMinutes, WorkoutIntensity.Moderate)
+                        Surface(
+                            Modifier.fillMaxWidth().clickable { pick(ex) },
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Row(
+                                Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                FoodBadge(ex.emoji, seed = ex.id.hashCode())
+                                Column(Modifier.weight(1f)) {
+                                    Text(ex.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                    Text(
+                                        "MET ${"%.1f".format(ex.met)} · ${ex.defaultMinutes} min · ${ex.category.label}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("${est.netKcal.roundToInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("net kcal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            val est = WorkoutCalc.estimate(
+                exercise = active,
+                weightKg = store.profile.weightKg,
+                minutes = minutes,
+                intensity = intensity,
+                sets = sets,
+                reps = reps,
+                loadKg = loadKg,
+            )
+            val chosenKcal = (if (useGross) est.grossKcal else est.netKcal).roundToInt()
+
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassIconButton(
+                        onClick = { if (initialExercise == null) selected = null else onClose() },
+                        size = GlassButtonSize.Small,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tintAlpha = 0.25f,
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    Text("Workout calculator", style = Flex.style(700f, 26f))
+                }
+
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Hero calculation card.
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(32.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    ) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                FoodBadge(active.emoji, seed = active.id.hashCode(), size = 56.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(active.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "MET ${"%.2f".format(est.effectiveMet)} · ${"%.1f".format(store.profile.weightKg)} kg",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("$chosenKcal", style = Flex.style(700f, 34f), color = MaterialTheme.colorScheme.primary)
+                                    Text(if (useGross) "gross kcal" else "active kcal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CalcPill("Active", "${est.netKcal.roundToInt()} kcal", Modifier.weight(1f))
+                                CalcPill("Gross", "${est.grossKcal.roundToInt()} kcal", Modifier.weight(1f))
+                                CalcPill("Protein+", "${est.proteinAfterG} g", Modifier.weight(1f))
+                                CalcPill("Water+", "${est.extraWaterMl} ml", Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Duration & Intensity card.
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Duration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                GlassIconButton(
+                                    onClick = { minutes = (minutes - 5).coerceAtLeast(5) },
+                                    size = GlassButtonSize.Small,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) { Icon(Icons.Rounded.Remove, "Minus 5 minutes") }
+                                Text("$minutes min", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                GlassIconButton(
+                                    onClick = { minutes = (minutes + 5).coerceAtMost(240) },
+                                    size = GlassButtonSize.Small,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) { Icon(Icons.Rounded.Add, "Plus 5 minutes") }
+                            }
+                            Slider(
+                                value = minutes.toFloat(),
+                                onValueChange = { minutes = it.roundToInt().coerceIn(5, 240) },
+                                valueRange = 5f..180f,
+                            )
+                            Text("Intensity", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WorkoutIntensity.entries.forEach { level ->
+                                    PillToggle(level.label, intensity == level, { intensity = level })
+                                }
+                            }
+                        }
+                    }
+
+                    // Strength sets, reps & load card.
+                    if (active.isStrength) {
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Sets, reps & load", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    if (est.volumeKg > 0f) {
+                                        Text("${est.volumeKg.roundToInt()} kg vol", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                StepRow("Sets", "$sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(20) })
+                                StepRow("Reps per set", "$reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps = (reps + 1).coerceAtMost(50) })
+                                StepRow(
+                                    "Load (optional)",
+                                    if (loadKg <= 0f) "BW" else "${"%.1f".format(loadKg)} kg",
+                                    { loadKg = (loadKg - 2.5f).coerceAtLeast(0f) },
+                                    { loadKg = (loadKg + 2.5f).coerceAtMost(250f) },
+                                )
+                            }
+                        }
+                    }
+
+                    PillTextField(
+                        value = customName,
+                        onValueChange = { customName = it },
+                        label = "Custom session name (optional)",
+                        placeholder = active.name,
+                    )
+
+                    Spacer(Modifier.height(170.dp))
+                }
+            }
+
+            // Floating liquid-glass bottom action bar over clean surface fade.
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, surfaceColor.copy(alpha = 0.94f), surfaceColor)))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GlassButtonGroup(
+                    checked = listOf(!useGross, useGross),
+                    onCheckedChange = { i, c -> if (c) useGross = (i == 1) },
+                    role = Role.RadioButton,
+                    size = GlassButtonSize.Small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { i -> Text(if (i == 0) "Net burn (recommended)" else "Gross total", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+
+                GlassSplitButton(
+                    onLeadingClick = {
+                        val setsStr = if (active.isStrength) {
+                            "${sets}×$reps" + (if (loadKg > 0f) " @ ${"%.1f".format(loadKg)} kg" else "")
+                        } else ""
+                        store.addWorkout(
+                            name = customName.ifBlank { active.name },
+                            minutes = minutes,
+                            setsReps = setsStr,
+                            kcalBurned = chosenKcal,
+                            emoji = active.emoji,
+                            grossKcal = est.grossKcal.roundToInt(),
+                            met = est.effectiveMet,
+                            volumeKg = est.volumeKg,
+                        )
+                        onClose()
+                    },
+                    checked = false,
+                    onCheckedChange = { useGross = !useGross },
+                    trailingContentDescription = "Toggle net or gross calories",
+                ) { Text("Log workout · $chosenKcal kcal", style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassScope.StepRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        GlassIconButton(
+            onClick = onMinus,
+            size = GlassButtonSize.ExtraSmall,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) { Icon(Icons.Rounded.Remove, "Less $label") }
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        GlassIconButton(
+            onClick = onPlus,
+            size = GlassButtonSize.ExtraSmall,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) { Icon(Icons.Rounded.Add, "More $label") }
+    }
+}
+
+@Composable
+private fun CalcPill(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
+        Column(
+            Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}

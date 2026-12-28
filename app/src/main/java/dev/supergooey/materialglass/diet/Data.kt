@@ -193,6 +193,10 @@ data class WorkoutLog(
     val minutes: Int,
     val setsReps: String = "",
     val kcalBurned: Int = 0,
+    val emoji: String = "💪",
+    val grossKcal: Int = kcalBurned,
+    val met: Float = 0f,
+    val volumeKg: Float = 0f,
 )
 
 /** Quick rule-based check so AddScreen warns when a food conflicts with saved allergies/intolerances. */
@@ -267,8 +271,23 @@ class DietStore(context: Context) {
         if (raw == null) seed() else load(raw)
     }
 
-    fun addWorkout(name: String, minutes: Int, setsReps: String, kcalBurned: Int) {
-        workouts.add(0, WorkoutLog(System.nanoTime(), today, name.trim(), minutes.coerceAtLeast(1), setsReps.trim(), kcalBurned.coerceAtLeast(0)))
+    fun addWorkout(
+        name: String,
+        minutes: Int,
+        setsReps: String = "",
+        kcalBurned: Int = 0,
+        emoji: String = "💪",
+        grossKcal: Int = kcalBurned,
+        met: Float = 0f,
+        volumeKg: Float = 0f,
+    ) {
+        workouts.add(
+            0,
+            WorkoutLog(
+                System.nanoTime(), today, name.trim(), minutes.coerceAtLeast(1), setsReps.trim(),
+                kcalBurned.coerceAtLeast(0), emoji, grossKcal.coerceAtLeast(0), met, volumeKg.coerceAtLeast(0f),
+            ),
+        )
         save()
     }
 
@@ -278,6 +297,7 @@ class DietStore(context: Context) {
     }
 
     fun burnedKcal(day: Long) = workouts.filter { it.day == day }.sumOf { it.kcalBurned }
+    fun workoutMinutes(day: Long) = workouts.filter { it.day == day }.sumOf { it.minutes }
 
     fun toggleAllergy(item: String) {
         allergies = if (item in allergies) allergies - item else allergies + item
@@ -353,7 +373,9 @@ class DietStore(context: Context) {
             .putString("workouts", JSONArray().also { a ->
                 workouts.forEach { w ->
                     a.put(JSONObject().put("id", w.id).put("day", w.day).put("name", w.name)
-                        .put("minutes", w.minutes).put("setsReps", w.setsReps).put("kcal", w.kcalBurned))
+                        .put("minutes", w.minutes).put("setsReps", w.setsReps).put("kcal", w.kcalBurned)
+                        .put("emoji", w.emoji).put("grossKcal", w.grossKcal)
+                        .put("met", w.met.toDouble()).put("volumeKg", w.volumeKg.toDouble()))
                 }
             }.toString())
             .apply()
@@ -417,9 +439,12 @@ class DietStore(context: Context) {
         runCatching {
             JSONArray(stringPref("workouts", "[]")).let { a ->
                 for (i in 0 until a.length()) a.getJSONObject(i).run {
+                    val kcal = optInt("kcal", 0)
                     workouts += WorkoutLog(
                         getLong("id"), getLong("day"), getString("name"),
-                        optInt("minutes", 30), optString("setsReps", ""), optInt("kcal", 0),
+                        optInt("minutes", 30), optString("setsReps", ""), kcal,
+                        optString("emoji", "💪"), optInt("grossKcal", kcal),
+                        optDouble("met", 0.0).toFloat(), optDouble("volumeKg", 0.0).toFloat(),
                     )
                 }
             }
