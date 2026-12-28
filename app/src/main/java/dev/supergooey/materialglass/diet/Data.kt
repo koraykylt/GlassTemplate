@@ -160,16 +160,93 @@ val FoodDb = listOf(
     food("Orange juice", "🍊", "250 ml", 250f, 110, 2f, 26f, 0.5f, unitLabel = "glass", unitGrams = 250f, countable = true, aliases = "portakal suyu orange juice", mealHint = Meal.Snack),
 )
 
+val DietaryOptions = listOf(
+    "Lactose intolerant",
+    "Dairy-free",
+    "Gluten-free",
+    "Nut allergy",
+    "Peanut allergy",
+    "Egg allergy",
+    "Fish / Seafood",
+    "Sesame allergy",
+    "Soy allergy",
+    "Vegetarian",
+)
+
+val EquipmentOptions = listOf(
+    "Bodyweight",
+    "Dumbbells",
+    "Barbell & rack",
+    "Kettlebell",
+    "Resistance bands",
+    "Pull-up bar",
+    "Bench",
+    "Running / Walking",
+    "Bike",
+    "Full gym",
+)
+
+data class WorkoutLog(
+    val id: Long,
+    val day: Long,
+    val name: String,
+    val minutes: Int,
+    val setsReps: String = "",
+    val kcalBurned: Int = 0,
+)
+
+/** Quick rule-based check so AddScreen warns when a food conflicts with saved allergies/intolerances. */
+fun foodAllergenWarnings(food: Food, restrictions: Set<String>): List<String> {
+    if (restrictions.isEmpty()) return emptyList()
+    val hay = (food.name + " " + food.aliases).lowercase()
+    val hits = mutableListOf<String>()
+    fun hasAny(vararg words: String) = words.any { hay.contains(it) }
+
+    if (("Lactose intolerant" in restrictions || "Dairy-free" in restrictions) &&
+        hasAny("peynir", "cheese", "feta", "kasar", "kaşar", "yogurt", "yoğurt", "ayran", "sut", "süt", "kaymak", "latte", "cacik", "cacık", "borek", "börek", "manti", "mantı", "pizza", "cheeseburger")
+    ) hits += if ("Dairy-free" in restrictions) "dairy" else "lactose"
+
+    if ("Gluten-free" in restrictions &&
+        hasAny("bread", "ekmek", "simit", "borek", "börek", "lahmacun", "pide", "manti", "mantı", "pasta", "makarna", "pizza", "burger", "baklava", "bulgur", "kisir", "kısır", "toast", "tost")
+    ) hits += "gluten"
+
+    if ("Nut allergy" in restrictions &&
+        hasAny("almond", "badem", "hazelnut", "findik", "fındık", "walnut", "ceviz", "baklava", "fistik", "fıstık")
+    ) hits += "nuts"
+
+    if ("Peanut allergy" in restrictions && hasAny("peanut", "yer fistigi", "yer fıstığı")) hits += "peanuts"
+
+    if ("Egg allergy" in restrictions && hasAny("egg", "yumurta", "menemen", "omlet", "sahanda")) hits += "eggs"
+
+    if ("Fish / Seafood" in restrictions && hasAny("salmon", "somon", "fish", "balik", "balık", "sushi", "hamsi")) hits += "fish"
+
+    if ("Sesame allergy" in restrictions && hasAny("simit", "humus", "hummus", "tahin", "sesame", "susam")) hits += "sesame"
+
+    if ("Vegetarian" in restrictions &&
+        hasAny("chicken", "tavuk", "kofte", "köfte", "sucuk", "lahmacun", "pide", "manti", "mantı", "karniyarik", "karnıyarık", "burger", "salmon", "somon", "sushi", "fish", "balik")
+    ) hits += "meat/fish"
+
+    return hits.distinct()
+}
+
 /** Diary, profile and settings: in memory, saved to SharedPreferences on every change. */
 class DietStore(context: Context) {
     private val prefs = context.getSharedPreferences("nourish", Context.MODE_PRIVATE)
 
     val entries = mutableStateListOf<Entry>()
+    val workouts = mutableStateListOf<WorkoutLog>()
     val water = mutableStateMapOf<Long, Int>()
     val weights = mutableStateMapOf<Long, Float>()
     var profile by mutableStateOf(Profile())
     var profileSet by mutableStateOf(false)
     var waterGoal by mutableIntStateOf(8)
+
+    /** Food allergies, intolerances & diet style. */
+    var allergies by mutableStateOf(setOf<String>())
+    var likedFoods by mutableStateOf("")
+    var dislikedFoods by mutableStateOf("")
+    /** Available sports equipment for AI workout & set/rep suggestions. */
+    var equipment by mutableStateOf(setOf("Bodyweight"))
 
     /** -1 = Material You (the wallpaper's colors); otherwise an index into the fixed accents. */
     var seedIndex by mutableIntStateOf(-1)
@@ -188,6 +265,28 @@ class DietStore(context: Context) {
         val raw = prefs.getString("entries2", null)
         loadSettings()
         if (raw == null) seed() else load(raw)
+    }
+
+    fun addWorkout(name: String, minutes: Int, setsReps: String, kcalBurned: Int) {
+        workouts.add(0, WorkoutLog(System.nanoTime(), today, name.trim(), minutes.coerceAtLeast(1), setsReps.trim(), kcalBurned.coerceAtLeast(0)))
+        save()
+    }
+
+    fun removeWorkout(id: Long) {
+        workouts.removeAll { it.id == id }
+        save()
+    }
+
+    fun burnedKcal(day: Long) = workouts.filter { it.day == day }.sumOf { it.kcalBurned }
+
+    fun toggleAllergy(item: String) {
+        allergies = if (item in allergies) allergies - item else allergies + item
+        save()
+    }
+
+    fun toggleEquipment(item: String) {
+        equipment = if (item in equipment) equipment - item else equipment + item
+        save()
     }
 
     fun addPortion(name: String, emoji: String, grams: Float, kcal100: Float, p100: Float, c100: Float, f100: Float, meal: Meal, source: String) {
@@ -247,6 +346,16 @@ class DietStore(context: Context) {
             .putBoolean("profileSet", profileSet).putInt("waterGoal", waterGoal)
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
             .putString("apiKey", apiKey).putString("model", model).putInt("aiMode", aiMode)
+            .putString("allergies", JSONArray(allergies.toList()).toString())
+            .putString("likedFoods", likedFoods)
+            .putString("dislikedFoods", dislikedFoods)
+            .putString("equipment", JSONArray(equipment.toList()).toString())
+            .putString("workouts", JSONArray().also { a ->
+                workouts.forEach { w ->
+                    a.put(JSONObject().put("id", w.id).put("day", w.day).put("name", w.name)
+                        .put("minutes", w.minutes).put("setsReps", w.setsReps).put("kcal", w.kcalBurned))
+                }
+            }.toString())
             .apply()
     }
 
@@ -254,6 +363,13 @@ class DietStore(context: Context) {
     private fun floatPref(key: String, default: Float) = runCatching { prefs.getFloat(key, default) }.getOrDefault(default)
     private fun boolPref(key: String, default: Boolean) = runCatching { prefs.getBoolean(key, default) }.getOrDefault(default)
     private fun stringPref(key: String, default: String) = runCatching { prefs.getString(key, default) ?: default }.getOrDefault(default)
+
+    private fun stringSetPref(key: String, default: Set<String>): Set<String> = runCatching {
+        val raw = stringPref(key, "")
+        if (raw.isBlank()) return default
+        val a = JSONArray(raw)
+        buildSet { for (i in 0 until a.length()) add(a.getString(i)) }
+    }.getOrDefault(default)
 
     private fun loadSettings() {
         profile = Profile(
@@ -268,6 +384,10 @@ class DietStore(context: Context) {
         )
         profileSet = boolPref("profileSet", false)
         waterGoal = intPref("waterGoal", 8)
+        allergies = stringSetPref("allergies", emptySet())
+        likedFoods = stringPref("likedFoods", "")
+        dislikedFoods = stringPref("dislikedFoods", "")
+        equipment = stringSetPref("equipment", setOf("Bodyweight"))
         seedIndex = intPref("seed", -1)
         themeMode = intPref("themeMode", 0)
         apiKey = stringPref("apiKey", "")
@@ -293,6 +413,16 @@ class DietStore(context: Context) {
         }
         runCatching {
             JSONObject(stringPref("weights", "{}")).let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }
+        }
+        runCatching {
+            JSONArray(stringPref("workouts", "[]")).let { a ->
+                for (i in 0 until a.length()) a.getJSONObject(i).run {
+                    workouts += WorkoutLog(
+                        getLong("id"), getLong("day"), getString("name"),
+                        optInt("minutes", 30), optString("setsReps", ""), optInt("kcal", 0),
+                    )
+                }
+            }
         }
     }
 

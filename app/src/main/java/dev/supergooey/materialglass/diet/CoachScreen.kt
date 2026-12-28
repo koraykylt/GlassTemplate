@@ -128,11 +128,11 @@ class CoachState {
 
 private val Suggestions = listOf(
     "What should I eat next?",
-    "Turkish dinner idea for what's left",
+    "Workout & sets with my equipment",
+    "Turkish dinner safe for my diet",
     "Lighter Turkish breakfast options",
-    "How am I doing this week?",
     "High-protein snack ideas",
-    "Why am I not losing weight?",
+    "How am I doing this week?",
 )
 
 @Composable

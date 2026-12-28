@@ -150,6 +150,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                 ) {
                     items(foods, key = { it.name }) { food ->
                         val refGrams = food.unitGrams * food.defaultCount
+                        val warnings = foodAllergenWarnings(food, store.allergies)
                         Surface(
                             Modifier.fillMaxWidth().clickable { selectFood(food) },
                             shape = RoundedCornerShape(28.dp),
@@ -164,6 +165,13 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text(food.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                     Text(portionLabel(food), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (warnings.isNotEmpty()) {
+                                        Text(
+                                            "Contains ${warnings.joinToString(", ")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
                                 }
                                 Text(
                                     "${(food.kcal100 * refGrams / 100f).roundToInt()} kcal",

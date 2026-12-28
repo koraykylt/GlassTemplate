@@ -127,6 +127,76 @@ fun InsightsScreen(store: DietStore) {
                     if (pts.size >= 2) WeightChart(pts.map { it.value })
                 }
             }
+            item {
+                var showWorkoutDialog by remember { mutableStateOf(false) }
+                val todayBurned = store.burnedKcal(store.today)
+                Card("Workouts") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (todayBurned > 0) "$todayBurned kcal burned today" else "Track training & sets",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                if (store.equipment.isEmpty()) "Set your equipment in Goals for tailored workouts."
+                                else "Equipment: ${store.equipment.joinToString(", ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton({ showWorkoutDialog = true }) { Text("Log") }
+                    }
+                    store.workouts.take(5).forEach { w ->
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(w.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                val details = buildList {
+                                    add("${w.minutes} min")
+                                    if (w.setsReps.isNotBlank()) add(w.setsReps)
+                                    if (w.kcalBurned > 0) add("${w.kcalBurned} kcal")
+                                }.joinToString(" · ")
+                                Text(details, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton({ store.removeWorkout(w.id) }) { Text("Remove") }
+                        }
+                    }
+                    if (showWorkoutDialog) {
+                        var wName by remember { mutableStateOf("") }
+                        var wMin by remember { mutableStateOf("35") }
+                        var wSets by remember { mutableStateOf("") }
+                        var wKcal by remember { mutableStateOf("220") }
+                        AlertDialog(
+                            onDismissRequest = { showWorkoutDialog = false },
+                            title = { Text("Log workout") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(wName, { wName = it }, singleLine = true, label = { Text("Activity (e.g. Push day, Walk)") })
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(wMin, { wMin = it }, Modifier.weight(1f), singleLine = true, label = { Text("Min") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                        OutlinedTextField(wKcal, { wKcal = it }, Modifier.weight(1f), singleLine = true, label = { Text("kcal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                    }
+                                    OutlinedTextField(wSets, { wSets = it }, singleLine = true, label = { Text("Sets × reps (optional)") })
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        store.addWorkout(
+                                            wName.ifBlank { "Workout" },
+                                            wMin.toIntOrNull() ?: 30,
+                                            wSets,
+                                            wKcal.toIntOrNull() ?: 0,
+                                        )
+                                        showWorkoutDialog = false
+                                    },
+                                ) { Text("Save") }
+                            },
+                            dismissButton = { TextButton({ showWorkoutDialog = false }) { Text("Cancel") } },
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -335,6 +405,65 @@ fun GoalsScreen(store: DietStore) {
                     )
                     OutlinedTextField(store.model, { store.model = it.trim(); store.save() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cloud model (default: gemini-4-hydrogen)") })
                 }
+            }
+            item {
+                Card("Food preferences & allergies") {
+                    Text(
+                        "Used to flag matching foods when logging and to steer your AI coach and recipes safely.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        DietaryOptions.forEach { opt ->
+                            FilterChip(
+                                selected = opt in store.allergies,
+                                onClick = { store.toggleAllergy(opt) },
+                                label = { Text(opt) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        store.likedFoods,
+                        { store.likedFoods = it; store.save() },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Foods & cuisines you like") },
+                        placeholder = { Text("e.g. menemen, chicken, yogurt, Turkish dishes") },
+                    )
+                    OutlinedTextField(
+                        store.dislikedFoods,
+                        { store.dislikedFoods = it; store.save() },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Foods you dislike / avoid") },
+                        placeholder = { Text("e.g. eggplant, liver, okra") },
+                    )
+                }
+            }
+            item {
+                Card("Training & equipment") {
+                    Text(
+                        "Pick what you have access to so the Coach suggests matching exercises, sets and reps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        EquipmentOptions.forEach { opt ->
+                            FilterChip(
+                                selected = opt in store.equipment,
+                                onClick = { store.toggleEquipment(opt) },
+                                label = { Text(opt) },
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    "Nourish v1.6 (build 7)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
             }
         }
     }

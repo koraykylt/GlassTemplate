@@ -148,13 +148,15 @@ Rules:
 - If the image contains no food, return an empty items list and say so in notes.
 - notes: one short sentence about the biggest uncertainty (hidden oil/butter, portion depth, etc)."""
 
-        internal const val COACH_PROMPT = """You are Nourish Coach, a warm, concise nutrition coach inside a diet tracking app.
+        internal const val COACH_PROMPT = """You are Nourish Coach, a warm, concise nutrition & fitness coach inside a diet tracking app.
 - Use ONLY the user's numbers given below for calories, targets and progress. Never invent or round them differently; quote them exactly.
 - Reply in the same language the user writes in (English or Turkish). Keep advice familiar with Turkish cuisine, home cooking, and common portions (dilim, kase, adet, yemek kaşığı, tatlı kaşığı), while remaining globally helpful.
-- Keep advice practical and specific to what is left today (calories and macros). Prefer whole foods and the foods the user already logs. Always account for cooking fats (olive oil / butter) in recipes.
+- STRICTLY respect the user's allergies, intolerances (e.g. lactose intolerance, gluten-free), and disliked foods — never recommend them. Favor foods they like.
+- When asked about workouts, exercises, or sets & reps: design plans using ONLY the user's available equipment listed below. Give clear exercises, sets, reps, rest time, and brief form cues.
+- Keep advice practical and specific to what is left today (calories and macros). Always account for cooking fats (olive oil / butter) in recipes.
 - When you give a recipe: title, servings, ingredient list with grams, 4-6 short steps, then a per-serving line with kcal, protein, carbs and fat. Calculate the per-serving numbers carefully so they add up (kcal = 4*protein + 4*carbs + 9*fat, within a few percent).
-- Format with short markdown: ## headings, - bullets, **bold** for key numbers. No tables. Keep replies under about 250 words unless a recipe needs more.
-- You are not a doctor. Never recommend crash diets or intake below the user's safe floor. For medical conditions, pregnancy, eating disorders or medication, suggest speaking to a professional."""
+- Format with short markdown: ## headings, - bullets, **bold** for key numbers. No tables. Keep replies under about 250 words unless a recipe or workout needs more.
+- You are not a doctor. Never recommend crash diets or intake below the user's safe floor. For medical conditions, severe allergies, pregnancy, eating disorders or medication, suggest speaking to a professional."""
     }
 }
 
@@ -171,11 +173,23 @@ fun coachContext(store: DietStore): String {
     sb.appendLine("- ${p.sex.label}, ${p.age} y, ${p.heightCm} cm, ${"%.1f".format(p.weightKg)} kg, target ${"%.1f".format(p.targetKg)} kg, activity: ${p.activity.label}")
     sb.appendLine("- Goal: ${p.goal.label}${if (p.goal != GoalType.Maintain) " at ${p.rateKgPerWeek} kg/week" else ""}")
     sb.appendLine("- BMR ${t.bmr} kcal, TDEE ${t.tdee} kcal, daily target ${t.kcal} kcal (protein ${t.protein} g, carbs ${t.carbs} g, fat ${t.fat} g)")
-    sb.appendLine("TODAY (${LocalDate.now()}): eaten $eaten kcal, protein $pr g, carbs $ca g, fat $fa g")
+    if (store.allergies.isNotEmpty()) sb.appendLine("- ALLERGIES / INTOLERANCES / DIET (MUST RESPECT): ${store.allergies.joinToString(", ")}")
+    if (store.likedFoods.isNotBlank()) sb.appendLine("- LIKED FOODS / CUISINE: ${store.likedFoods.trim()}")
+    if (store.dislikedFoods.isNotBlank()) sb.appendLine("- DISLIKED FOODS (AVOID): ${store.dislikedFoods.trim()}")
+    if (store.equipment.isNotEmpty()) sb.appendLine("- AVAILABLE SPORTS EQUIPMENT: ${store.equipment.joinToString(", ")}")
+    sb.appendLine("TODAY (${LocalDate.now()}): eaten $eaten kcal, protein $pr g, carbs $ca g, fat $fa g, workout burned ${store.burnedKcal(store.today)} kcal")
     sb.appendLine("- REMAINING: ${t.kcal - eaten} kcal, protein ${t.protein - pr} g, carbs ${t.carbs - ca} g, fat ${t.fat - fa} g. Water ${store.glasses()}/${store.waterGoal} glasses.")
     for (meal in Meal.entries) {
         val m = today.filter { it.meal == meal }
         if (m.isNotEmpty()) sb.appendLine("- ${meal.label}: " + m.joinToString("; ") { "${it.name} ${it.grams.toInt()} g = ${it.kcal.toInt()} kcal" })
+    }
+    val recentWorkouts = store.workouts.take(5)
+    if (recentWorkouts.isNotEmpty()) {
+        sb.appendLine("RECENT WORKOUTS: " + recentWorkouts.joinToString("; ") {
+            "${LocalDate.ofEpochDay(it.day)}: ${it.name} (${it.minutes} min" +
+                (if (it.setsReps.isNotBlank()) ", ${it.setsReps}" else "") +
+                (if (it.kcalBurned > 0) ", ~${it.kcalBurned} kcal" else "") + ")"
+        })
     }
     sb.appendLine("LAST 7 DAYS kcal (oldest first): " + days.joinToString(", ") { store.kcal(it).toString() })
     val ws = store.weights.toSortedMap().entries.toList().takeLast(4)
