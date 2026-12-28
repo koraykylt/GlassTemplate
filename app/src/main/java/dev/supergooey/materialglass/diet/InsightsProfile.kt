@@ -255,8 +255,10 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Card("Activity") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Activity.entries.forEach { a -> FilterChip(p.activity == a, { store.updateProfile(p.copy(activity = a)) }, { Text(a.label) }) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Activity.entries.forEach { a ->
+                            PillToggle(a.label, p.activity == a, { store.updateProfile(p.copy(activity = a)) })
+                        }
                     }
                     Text(p.activity.hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -266,7 +268,7 @@ fun GoalsScreen(store: DietStore) {
                     Segmented(GoalType.entries.map { it.label }, GoalType.entries.indexOf(p.goal)) { store.updateProfile(p.copy(goal = GoalType.entries[it])) }
                     if (p.goal != GoalType.Maintain) {
                         val rates = listOf(0.25f, 0.5f, 0.75f)
-                        Segmented(rates.map { "$it kg/wk" }, rates.indexOf(p.rateKgPerWeek).coerceAtLeast(1)) { store.updateProfile(p.copy(rateKgPerWeek = rates[it])) }
+                        Segmented(rates.map { "$it kg/wk" }, rates.indexOf(p.rateKgPerWeek).coerceAtLeast(0)) { store.updateProfile(p.copy(rateKgPerWeek = rates[it])) }
                         Text(
                             if (p.goal == GoalType.Lose) "Slow and steady keeps muscle. Your deficit never goes below 75% of maintenance or ${if (p.sex == Sex.Male) 1500 else 1200} kcal."
                             else "A small surplus with enough protein builds muscle with less fat.",
@@ -412,7 +414,7 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Text(
-                    "Nourish v1.9 (build 10)",
+                    "Nourish v1.9.1 (build 11)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
