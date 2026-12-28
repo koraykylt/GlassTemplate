@@ -60,24 +60,17 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
             if (!store.profileSet) item("setup") { SetupCard(onSetup) }
             item("summary") {
                 Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Box {
-                        // A big soft Material 3 Expressive shape, tucked behind the ring.
-                        Box(
-                            Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(120.dp)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), MaterialShapes.Sunny.toShape()),
-                        )
-                        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            CalorieRing(eaten, t.kcal)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                Stat("Eaten", "$eaten")
-                                Stat("Target", "${t.kcal}")
-                                Stat("Meals", "${entries.map { it.meal }.distinct().size}/4")
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                MacroBar("Carbs", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                                MacroBar("Fat", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                            }
+                    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        CalorieRing(eaten, t.kcal)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            Stat("Eaten", "$eaten")
+                            Stat("Target", "${t.kcal}")
+                            Stat("Meals", "${entries.map { it.meal }.distinct().size}/4")
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                            MacroBar("Carbs", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                            MacroBar("Fat", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                         }
                     }
                 }
