@@ -287,7 +287,11 @@ fun GoalsScreen(store: DietStore) {
                 var nanoStatus by remember { mutableStateOf<NanoClient.Availability?>(null) }
                 var nanoDetail by remember { mutableStateOf("") }
                 var downloading by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { nanoStatus = NanoClient.status() }
+                LaunchedEffect(Unit) {
+                    val (st, err) = NanoClient.statusDetailed()
+                    nanoStatus = st
+                    if (err != null) nanoDetail = err
+                }
 
                 Card("Gemini AI") {
                     Text("Engine mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

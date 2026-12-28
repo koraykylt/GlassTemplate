@@ -117,7 +117,8 @@ class CoachState {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messages += ChatMsg(false, e.message ?: "Something went wrong.", error = true)
+                val detail = e.message?.takeIf { it.isNotBlank() } ?: "${e::class.java.simpleName} (no message)"
+                messages += ChatMsg(false, detail, error = true)
             } finally {
                 loading = false
             }
