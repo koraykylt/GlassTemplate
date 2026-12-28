@@ -1,76 +1,152 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package dev.supergooey.materialglass.diet
 
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import dev.supergooey.materialglass.components.GlassFabMenu
+import dev.supergooey.materialglass.components.GlassFabMenuItem
 import dev.supergooey.materialglass.components.GlassHorizontalFloatingToolbar
 import dev.supergooey.materialglass.components.GlassRadialMenu
 import dev.supergooey.materialglass.components.GlassRadialMenuItem
 import dev.supergooey.materialglass.components.GlassRadialMenuState
 import dev.supergooey.materialglass.components.GlassToolbarItem
 import dev.supergooey.materialglass.glass.GlassScope
-import dev.supergooey.materialglass.ui.theme.SharedTheme
+import dev.supergooey.materialglass.ui.theme.MaterialGlassTheme
 import dev.supergooey.materialglass.ui.theme.Seeds
-import dev.supergooey.materialglass.ui.theme.ThemeSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.max
 import kotlin.math.roundToInt
 
-private enum class Tab(val label: String) { Today("Today"), Insights("Insights"), Goals("Goals") }
+private enum class Tab(val label: String) { Today("Today"), Insights("Insights"), Coach("Coach"), Goals("Goals") }
 
-/** Space under the content for the floating toolbar, so the last row scrolls clear of it. */
-private val ToolbarClearance = 112.dp
+private sealed interface Overlay {
+    data object None : Overlay
+    data object Add : Overlay
+    class Scan(val bitmap: Bitmap, val jpeg: ByteArray) : Overlay
+}
+
+/**
+ * The app's theme from the store, read during composition so a change to
+ * dark mode or the accent applies at once. Material You (no accent chosen)
+ * uses the system's own dynamic scheme, exactly as the wallpaper makes it.
+ */
+@Composable
+private fun NourishTheme(store: DietStore, content: @Composable () -> Unit) {
+    val dark = when (store.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val accent = Seeds.filterNotNull().getOrNull(store.seedIndex)
+
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window
+    if (window != null) {
+        val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
+        SideEffect {
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
+    MaterialGlassTheme(darkTheme = dark, seedColor = accent) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+    }
+}
+
+private fun decodePhoto(context: Context, uri: Uri): Pair<Bitmap, ByteArray>? = runCatching {
+    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        val scale = 1280f / max(info.size.width, info.size.height)
+        if (scale < 1f) decoder.setTargetSize((info.size.width * scale).roundToInt(), (info.size.height * scale).roundToInt())
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    bitmap to bitmap.toJpeg()
+}.getOrNull()
 
 @Composable
 fun NourishApp(store: DietStore) {
-    // The theme reads ThemeSettings; the store is the saved copy of it.
-    SideEffect {
-        ThemeSettings.seed = Seeds.filterNotNull()[store.seedIndex]
-        ThemeSettings.dark = store.dark
-    }
-    SharedTheme {
+    NourishTheme(store) {
         GlassScope(Modifier.fillMaxSize()) {
             var tab by remember { mutableStateOf(Tab.Today) }
-            var adding by remember { mutableStateOf(false) }
+            var overlay by remember { mutableStateOf<Overlay>(Overlay.None) }
+            var fabOpen by remember { mutableStateOf(false) }
+            var needKey by remember { mutableStateOf(false) }
             val menu = remember { GlassRadialMenuState() }
+            val coach = remember { CoachState() }
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+
+            val photoUri = remember {
+                val dir = File(context.cacheDir, "images").also { it.mkdirs() }
+                FileProvider.getUriForFile(context, "${context.packageName}.files", File(dir, "scan.jpg"))
+            }
+            fun openPhoto(uri: Uri) {
+                scope.launch {
+                    val decoded = withContext(Dispatchers.IO) { decodePhoto(context, uri) }
+                    if (decoded != null) overlay = Overlay.Scan(decoded.first, decoded.second)
+                }
+            }
+            val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) openPhoto(photoUri) }
+            val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::openPhoto) }
+            fun scanWith(launch: () -> Unit) { fabOpen = false; if (store.apiKey.isBlank()) needKey = true else launch() }
 
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                val top = WindowInsets.statusBars.let { with(LocalDensity.current) { it.getTop(this).toDp() } }
-                val bottom = WindowInsets.navigationBars.let { with(LocalDensity.current) { it.getBottom(this).toDp() } }
-                val padding = PaddingValues(top = top + 20.dp, bottom = bottom + ToolbarClearance)
-
                 when (tab) {
-                    Tab.Today -> TodayScreen(store, menu, padding)
-                    Tab.Insights -> InsightsScreen(store, padding)
-                    Tab.Goals -> ProfileScreen(store, padding)
+                    Tab.Today -> TodayScreen(store, menu, onSetup = { tab = Tab.Goals })
+                    Tab.Insights -> InsightsScreen(store)
+                    Tab.Coach -> CoachScreen(store, coach, onOpenGoals = { tab = Tab.Goals })
+                    Tab.Goals -> GoalsScreen(store)
                 }
 
                 GlassRadialMenu(
@@ -80,33 +156,54 @@ fun NourishApp(store: DietStore) {
                         GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.ContentCopy), "Duplicate") { (menu.sourceKey as? Long)?.let(store::duplicate) },
                         GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Layers), "Double portion") { (menu.sourceKey as? Long)?.let(store::doublePortion) },
                     ),
-                ) { key ->
-                    store.entries.firstOrNull { it.id == key }?.let { EntryRow(it) }
-                }
+                ) { key -> store.entries.firstOrNull { it.id == key }?.let { EntryRow(it) } }
 
-                if (adding) {
-                    AddScreen(store, onClose = { adding = false })
-                } else {
-                    val exit = with(LocalDensity.current) { 140.dp.toPx() }
-                    GlassHorizontalFloatingToolbar(
-                        // The FAB tucks away on the pages where adding food makes no sense.
-                        showFab = tab == Tab.Today,
-                        onFabClick = { adding = true },
-                        fabIcon = { Icon(Icons.Rounded.Add, "Add food", Modifier.fillMaxSize()) },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            // Slides off while the radial menu is open: glass draws above the scrim.
-                            .offset { IntOffset(0, (menu.progress.value.coerceAtLeast(0f) * exit).roundToInt()) }
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(bottom = 16.dp),
-                    ) {
-                        listOf(Tab.Today to Icons.Rounded.Restaurant, Tab.Insights to Icons.Rounded.AutoGraph, Tab.Goals to Icons.Rounded.Person)
-                            .forEach { (t, icon) ->
-                                GlassToolbarItem(selected = tab == t, onClick = { tab = t }) { Icon(icon, t.label) }
+                when (val o = overlay) {
+                    Overlay.None -> {
+                        val exit = with(LocalDensity.current) { 140.dp.toPx() }
+                        val slideAway = Modifier.offset { IntOffset(0, (menu.progress.value.coerceAtLeast(0f) * exit).roundToInt()) }
+                        GlassHorizontalFloatingToolbar(
+                            showFab = false, onFabClick = {},
+                            modifier = Modifier.align(Alignment.BottomCenter).then(slideAway)
+                                .windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp),
+                        ) {
+                            listOf(
+                                Tab.Today to Icons.Rounded.Restaurant, Tab.Insights to Icons.Rounded.AutoGraph,
+                                Tab.Coach to Icons.Rounded.AutoAwesome, Tab.Goals to Icons.Rounded.Tune,
+                            ).forEach { (t, icon) ->
+                                GlassToolbarItem(selected = tab == t, onClick = { tab = t; fabOpen = false }) { Icon(icon, t.label) }
                             }
+                        }
+                        if (tab == Tab.Today) {
+                            GlassFabMenu(
+                                expanded = fabOpen, onExpandedChange = { fabOpen = it },
+                                modifier = Modifier.align(Alignment.BottomEnd).then(slideAway)
+                                    .windowInsetsPadding(WindowInsets.navigationBars).padding(end = 16.dp, bottom = 96.dp),
+                            ) {
+                                GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Scan with AI") }, { Icon(Icons.Rounded.PhotoCamera, null) })
+                                GlassFabMenuItem(
+                                    { scanWith { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+                                    { Text("From photos") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
+                                )
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add }, { Text("Search foods") }, { Icon(Icons.Rounded.Search, null) })
+                            }
+                        }
                     }
+                    Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None })
+                    is Overlay.Scan -> ScanScreen(
+                        store, o.bitmap, o.jpeg, onClose = { overlay = Overlay.None },
+                        onRetake = { overlay = Overlay.None; scanWith { camera.launch(photoUri) } },
+                    )
                 }
             }
+
+            if (needKey) AlertDialog(
+                onDismissRequest = { needKey = false },
+                title = { Text("Gemini API key needed") },
+                text = { Text("The meal scanner uses Gemini. Add your own key in Goals (free at aistudio.google.com/apikey).") },
+                confirmButton = { TextButton({ needKey = false; tab = Tab.Goals }) { Text("Open Goals") } },
+                dismissButton = { TextButton({ needKey = false }) { Text("Not now") } },
+            )
         }
     }
 }

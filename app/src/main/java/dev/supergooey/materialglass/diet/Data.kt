@@ -5,10 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 enum class Meal(val label: String, val emoji: String) {
@@ -25,68 +27,88 @@ enum class Meal(val label: String, val emoji: String) {
     }
 }
 
-data class Food(val name: String, val emoji: String, val serving: String, val kcal: Int, val p: Int, val c: Int, val f: Int)
-
-/** What one entry in the diary holds: totals already scaled by [servings]. */
-data class Entry(
-    val id: Long, val day: Long, val meal: Meal, val name: String, val emoji: String,
-    val serving: String, val servings: Float, val kcal: Int, val p: Int, val c: Int, val f: Int,
+/** A food with its nutrition per 100 g, so any portion in grams is exact arithmetic. */
+data class Food(
+    val name: String, val emoji: String, val servingLabel: String, val servingGrams: Float,
+    val kcal100: Float, val p100: Float, val c100: Float, val f100: Float,
 )
+
+/** One diary line: totals are for the whole portion and kept as floats; rounding happens only when shown. */
+data class Entry(
+    val id: Long, val day: Long, val meal: Meal, val name: String, val emoji: String, val grams: Float,
+    val kcal: Float, val p: Float, val c: Float, val f: Float, val source: String = "db",
+)
+
+/** A serving's label values, turned into per-100 g. */
+private fun food(name: String, emoji: String, label: String, grams: Float, kcal: Int, p: Int, c: Int, f: Int): Food {
+    val k = 100f / grams
+    return Food(name, emoji, label, grams, kcal * k, p * k, c * k, f * k)
+}
 
 val FoodDb = listOf(
-    Food("Oatmeal with berries", "🥣", "1 bowl", 310, 11, 52, 6),
-    Food("Scrambled eggs", "🍳", "2 eggs", 190, 13, 2, 14),
-    Food("Greek yogurt", "🥛", "170 g", 130, 17, 6, 4),
-    Food("Avocado toast", "🥑", "1 slice", 280, 7, 27, 17),
-    Food("Banana", "🍌", "1 medium", 105, 1, 27, 0),
-    Food("Apple", "🍎", "1 medium", 95, 0, 25, 0),
-    Food("Almonds", "🌰", "28 g", 165, 6, 6, 14),
-    Food("Protein shake", "🥤", "1 scoop", 150, 25, 6, 3),
-    Food("Chicken salad", "🥗", "1 plate", 420, 38, 18, 22),
-    Food("Grilled chicken breast", "🍗", "150 g", 250, 47, 0, 5),
-    Food("Brown rice", "🍚", "1 cup", 215, 5, 45, 2),
-    Food("Salmon fillet", "🐟", "150 g", 310, 34, 0, 19),
-    Food("Pasta with tomato sauce", "🍝", "1 plate", 480, 15, 85, 9),
-    Food("Veggie burrito bowl", "🌯", "1 bowl", 540, 20, 78, 16),
-    Food("Sushi roll", "🍣", "6 pieces", 300, 12, 48, 6),
-    Food("Margherita pizza", "🍕", "2 slices", 540, 22, 66, 20),
-    Food("Cheeseburger", "🍔", "1 burger", 520, 28, 40, 28),
-    Food("Caesar salad", "🥬", "1 bowl", 330, 9, 14, 27),
-    Food("Tomato soup", "🍅", "1 bowl", 160, 4, 28, 4),
-    Food("Steamed broccoli", "🥦", "1 cup", 55, 4, 11, 1),
-    Food("Sweet potato", "🍠", "1 medium", 115, 2, 27, 0),
-    Food("Dark chocolate", "🍫", "30 g", 170, 2, 13, 12),
-    Food("Ice cream", "🍨", "1 scoop", 140, 2, 16, 7),
-    Food("Latte", "☕", "350 ml", 150, 8, 13, 6),
-    Food("Orange juice", "🍊", "250 ml", 110, 2, 26, 0),
-    Food("Hummus & carrots", "🥕", "1 snack pack", 180, 6, 20, 9),
+    food("Oatmeal with berries", "🥣", "1 bowl", 240f, 310, 11, 52, 6),
+    food("Scrambled eggs", "🍳", "2 eggs", 120f, 190, 13, 2, 14),
+    food("Greek yogurt", "🥛", "170 g pot", 170f, 130, 17, 6, 4),
+    food("Avocado toast", "🥑", "1 slice", 100f, 280, 7, 27, 17),
+    food("Banana", "🍌", "1 medium", 118f, 105, 1, 27, 0),
+    food("Apple", "🍎", "1 medium", 182f, 95, 0, 25, 0),
+    food("Almonds", "🌰", "a handful", 28f, 165, 6, 6, 14),
+    food("Protein shake", "🥤", "1 scoop", 35f, 150, 25, 6, 3),
+    food("Chicken salad", "🥗", "1 plate", 300f, 420, 38, 18, 22),
+    food("Grilled chicken breast", "🍗", "1 breast", 150f, 250, 47, 0, 5),
+    food("Brown rice", "🍚", "1 cup", 195f, 215, 5, 45, 2),
+    food("Salmon fillet", "🐟", "1 fillet", 150f, 310, 34, 0, 19),
+    food("Pasta with tomato sauce", "🍝", "1 plate", 300f, 480, 15, 85, 9),
+    food("Veggie burrito bowl", "🌯", "1 bowl", 400f, 540, 20, 78, 16),
+    food("Sushi roll", "🍣", "6 pieces", 180f, 300, 12, 48, 6),
+    food("Margherita pizza", "🍕", "2 slices", 220f, 540, 22, 66, 20),
+    food("Cheeseburger", "🍔", "1 burger", 200f, 520, 28, 40, 28),
+    food("Caesar salad", "🥬", "1 bowl", 250f, 330, 9, 14, 27),
+    food("Tomato soup", "🍅", "1 bowl", 300f, 160, 4, 28, 4),
+    food("Steamed broccoli", "🥦", "1 cup", 90f, 55, 4, 11, 1),
+    food("Sweet potato", "🍠", "1 medium", 130f, 115, 2, 27, 0),
+    food("Dark chocolate", "🍫", "3 squares", 30f, 170, 2, 13, 12),
+    food("Ice cream", "🍨", "1 scoop", 66f, 140, 2, 16, 7),
+    food("Latte", "☕", "350 ml", 350f, 150, 8, 13, 6),
+    food("Orange juice", "🍊", "250 ml", 250f, 110, 2, 26, 0),
+    food("Hummus & carrots", "🥕", "1 pack", 120f, 180, 6, 20, 9),
 )
 
-/** Diary state, kept in memory and saved to SharedPreferences on every change. */
+/** Diary, profile and settings: in memory, saved to SharedPreferences on every change. */
 class DietStore(context: Context) {
     private val prefs = context.getSharedPreferences("nourish", Context.MODE_PRIVATE)
 
     val entries = mutableStateListOf<Entry>()
     val water = mutableStateMapOf<Long, Int>()
-    var calorieGoal by mutableIntStateOf(2100)
+    val weights = mutableStateMapOf<Long, Float>()
+    var profile by mutableStateOf(Profile())
+    var profileSet by mutableStateOf(false)
     var waterGoal by mutableIntStateOf(8)
-    var seedIndex by mutableIntStateOf(2)
-    var dark by androidx.compose.runtime.mutableStateOf(false)
 
+    /** -1 = Material You (the wallpaper's colors); otherwise an index into the fixed accents. */
+    var seedIndex by mutableIntStateOf(-1)
+    /** 0 = follow the system, 1 = light, 2 = dark. */
+    var themeMode by mutableIntStateOf(0)
+
+    var apiKey by mutableStateOf("")
+    var model by mutableStateOf("gemini-helium")
+
+    val targets: Targets get() = Nutrition.targets(profile)
     val today: Long get() = LocalDate.now().toEpochDay()
 
     init {
-        val raw = prefs.getString("entries", null)
+        val raw = prefs.getString("entries2", null)
+        loadSettings()
         if (raw == null) seed() else load(raw)
     }
 
-    fun add(food: Food, meal: Meal, servings: Float) {
-        entries += Entry(
-            System.nanoTime(), today, meal, food.name, food.emoji, food.serving, servings,
-            (food.kcal * servings).toInt(), (food.p * servings).toInt(), (food.c * servings).toInt(), (food.f * servings).toInt(),
-        )
+    fun addPortion(name: String, emoji: String, grams: Float, kcal100: Float, p100: Float, c100: Float, f100: Float, meal: Meal, source: String) {
+        val k = grams / 100f
+        entries += Entry(System.nanoTime(), today, meal, name, emoji, grams, kcal100 * k, p100 * k, c100 * k, f100 * k, source)
         save()
     }
+
+    fun add(food: Food, grams: Float, meal: Meal) = addPortion(food.name, food.emoji, grams, food.kcal100, food.p100, food.c100, food.f100, meal, "db")
 
     fun remove(id: Long) { entries.removeAll { it.id == id }; save() }
 
@@ -98,28 +120,55 @@ class DietStore(context: Context) {
     fun doublePortion(id: Long) {
         val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
         val e = entries[i]
-        entries[i] = e.copy(servings = e.servings * 2, kcal = e.kcal * 2, p = e.p * 2, c = e.c * 2, f = e.f * 2); save()
+        entries[i] = e.copy(grams = e.grams * 2, kcal = e.kcal * 2, p = e.p * 2, c = e.c * 2, f = e.f * 2); save()
     }
 
     fun glasses(day: Long = today) = water[day] ?: 0
     fun addWater(delta: Int) { water[today] = (glasses() + delta).coerceIn(0, 20); save() }
 
+    fun logWeight(kg: Float) {
+        weights[today] = kg
+        profile = profile.copy(weightKg = kg)
+        save()
+    }
+
     fun forDay(day: Long) = entries.filter { it.day == day }
-    fun kcal(day: Long) = forDay(day).sumOf { it.kcal }
+    fun kcal(day: Long) = forDay(day).sumOf { it.kcal.toDouble() }.roundToInt()
+
+    fun updateProfile(p: Profile) { profile = p; profileSet = true; save() }
 
     fun save() {
         prefs.edit()
-            .putString("entries", JSONArray().also { a ->
+            .putString("entries2", JSONArray().also { a ->
                 entries.forEach { e ->
                     a.put(JSONObject().put("id", e.id).put("day", e.day).put("meal", e.meal.name).put("name", e.name)
-                        .put("emoji", e.emoji).put("serving", e.serving).put("servings", e.servings.toDouble())
-                        .put("kcal", e.kcal).put("p", e.p).put("c", e.c).put("f", e.f))
+                        .put("emoji", e.emoji).put("grams", e.grams.toDouble()).put("kcal", e.kcal.toDouble())
+                        .put("p", e.p.toDouble()).put("c", e.c.toDouble()).put("f", e.f.toDouble()).put("source", e.source))
                 }
             }.toString())
             .putString("water", JSONObject().also { o -> water.forEach { (d, n) -> o.put(d.toString(), n) } }.toString())
-            .putInt("goal", calorieGoal).putInt("waterGoal", waterGoal)
-            .putInt("seed", seedIndex).putBoolean("dark", dark)
+            .putString("weights", JSONObject().also { o -> weights.forEach { (d, w) -> o.put(d.toString(), w.toDouble()) } }.toString())
+            .putString("sex", profile.sex.name).putInt("age", profile.age).putInt("height", profile.heightCm)
+            .putFloat("weight", profile.weightKg).putFloat("target", profile.targetKg)
+            .putString("activity", profile.activity.name).putString("goal", profile.goal.name).putFloat("rate", profile.rateKgPerWeek)
+            .putBoolean("profileSet", profileSet).putInt("waterGoal", waterGoal)
+            .putInt("seed", seedIndex).putInt("themeMode", themeMode)
+            .putString("apiKey", apiKey).putString("model", model)
             .apply()
+    }
+
+    private fun loadSettings() {
+        profile = Profile(
+            sex = Sex.valueOf(prefs.getString("sex", Sex.Male.name)!!), age = prefs.getInt("age", 30),
+            heightCm = prefs.getInt("height", 175), weightKg = prefs.getFloat("weight", 75f), targetKg = prefs.getFloat("target", 75f),
+            activity = Activity.valueOf(prefs.getString("activity", Activity.Moderate.name)!!),
+            goal = GoalType.valueOf(prefs.getString("goal", GoalType.Maintain.name)!!),
+            rateKgPerWeek = prefs.getFloat("rate", 0.5f),
+        )
+        profileSet = prefs.getBoolean("profileSet", false)
+        waterGoal = prefs.getInt("waterGoal", 8)
+        seedIndex = prefs.getInt("seed", -1); themeMode = prefs.getInt("themeMode", 0)
+        apiKey = prefs.getString("apiKey", "") ?: ""; model = prefs.getString("model", "gemini-helium") ?: "gemini-helium"
     }
 
     private fun load(raw: String) {
@@ -127,13 +176,13 @@ class DietStore(context: Context) {
             for (i in 0 until a.length()) a.getJSONObject(i).run {
                 entries += Entry(
                     getLong("id"), getLong("day"), Meal.valueOf(getString("meal")), getString("name"), getString("emoji"),
-                    getString("serving"), getDouble("servings").toFloat(), getInt("kcal"), getInt("p"), getInt("c"), getInt("f"),
+                    getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(),
+                    getDouble("f").toFloat(), optString("source", "db"),
                 )
             }
         }
         JSONObject(prefs.getString("water", "{}")!!).let { o -> o.keys().forEach { water[it.toLong()] = o.getInt(it) } }
-        calorieGoal = prefs.getInt("goal", 2100); waterGoal = prefs.getInt("waterGoal", 8)
-        seedIndex = prefs.getInt("seed", 2); dark = prefs.getBoolean("dark", false)
+        JSONObject(prefs.getString("weights", "{}")!!).let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }
     }
 
     /** First launch: a week of plausible history so Insights isn't empty, and a start on today. */
@@ -150,11 +199,13 @@ class DietStore(context: Context) {
                     Meal.Snack -> FoodDb.subList(4, 8) + FoodDb.subList(21, 26)
                 }
                 val f = pool.random(rnd)
-                entries += Entry(System.nanoTime() + entries.size, day, meal, f.name, f.emoji, f.serving, 1f, f.kcal, f.p, f.c, f.f)
+                val g = f.servingGrams
+                entries += Entry(System.nanoTime() + entries.size, day, meal, f.name, f.emoji, g, f.kcal100 * g / 100, f.p100 * g / 100, f.c100 * g / 100, f.f100 * g / 100)
             }
             if (back > 0) water[day] = 4 + rnd.nextInt(5)
         }
         water[today] = 3
+        for ((i, w) in listOf(75.6f, 75.3f, 75.1f, 74.8f).withIndex()) weights[today - 21 + i * 7] = w
         save()
     }
 }

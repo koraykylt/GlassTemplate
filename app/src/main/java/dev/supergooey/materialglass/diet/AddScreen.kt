@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,12 +46,15 @@ import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.components.GlassSplitButton
 import dev.supergooey.materialglass.glass.GlassScope
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
-private val Servings = listOf(0.5f, 1f, 1.5f, 2f)
+private val Multipliers = listOf(0.5f, 1f, 1.5f, 2f)
+
+private fun trimNum(f: Float): String = if (f == f.toInt().toFloat()) f.toInt().toString() else f.toString()
 
 /**
  * Pick a food, and the floating glass controls do the rest: a button group
- * for the meal, and a split button whose chevron opens the serving sizes.
+ * for the meal, and a split button whose chevron opens the portion sizes.
  */
 @Composable
 fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
@@ -59,8 +62,8 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Food?>(null) }
     var meal by remember { mutableStateOf(Meal.forNow()) }
-    var servings by remember { mutableFloatStateOf(1f) }
-    var servingsOpen by remember { mutableStateOf(false) }
+    var mult by remember { mutableFloatStateOf(1f) }
+    var portionOpen by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { delay(1800); toast = null } }
 
@@ -70,7 +73,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilledTonalIconButton(onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Text("Add food", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text("Add food", style = Flex.style(700f, 28f))
             }
             TextField(
                 query, { query = it }, singleLine = true, shape = CircleShape,
@@ -78,22 +81,22 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                 colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 240.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(foods, key = { it.name }) { food ->
                     val isSelected = selected == food
                     Surface(
-                        Modifier.fillMaxWidth().clickable { selected = food; servingsOpen = false },
-                        shape = RoundedCornerShape(24.dp),
+                        Modifier.fillMaxWidth().clickable { selected = food; portionOpen = false; mult = 1f },
+                        shape = RoundedCornerShape(28.dp),
                         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            FoodBadge(food.emoji)
+                            FoodBadge(food.emoji, seed = food.name.hashCode())
                             Column(Modifier.weight(1f)) {
                                 Text(food.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                Text("${food.serving} · P ${food.p}  C ${food.c}  F ${food.f}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${food.servingLabel} · ${food.servingGrams.roundToInt()} g", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (isSelected) Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.primary)
-                            else Text("${food.kcal} kcal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else Text("${(food.kcal100 * food.servingGrams / 100).roundToInt()} kcal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -107,28 +110,29 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
             ) { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge) }
         }
 
-        // The floating glass layer: the meal, the serving size, and the add button.
+        // The floating glass layer: the portion, the add button, and the meal.
         Column(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val food = selected
-            if (food != null && servingsOpen) {
+            if (food != null && portionOpen) {
                 GlassButtonGroup(
-                    checked = Servings.map { it == servings }, onCheckedChange = { i, c -> if (c) servings = Servings[i] },
+                    checked = Multipliers.map { it == mult }, onCheckedChange = { i, c -> if (c) mult = Multipliers[i] },
                     role = Role.RadioButton, size = GlassButtonSize.Small, modifier = Modifier.fillMaxWidth(),
-                ) { i -> Text("${trim(Servings[i])}×", style = MaterialTheme.typography.labelLarge) }
+                ) { i -> Text("${trimNum(Multipliers[i])}×", style = MaterialTheme.typography.labelLarge) }
             }
             if (food != null) {
+                val grams = food.servingGrams * mult
                 GlassSplitButton(
                     onLeadingClick = {
-                        store.add(food, meal, servings)
+                        store.add(food, grams, meal)
                         toast = "Added ${food.name} to ${meal.label}"
-                        selected = null; servingsOpen = false; servings = 1f
+                        selected = null; portionOpen = false; mult = 1f
                     },
-                    checked = servingsOpen, onCheckedChange = { servingsOpen = it },
-                    trailingContentDescription = "Serving size",
-                ) { Text("Add · ${(food.kcal * servings).toInt()} kcal", style = MaterialTheme.typography.labelLarge) }
+                    checked = portionOpen, onCheckedChange = { portionOpen = it },
+                    trailingContentDescription = "Portion size",
+                ) { Text("Add ${grams.roundToInt()} g · ${(food.kcal100 * grams / 100).roundToInt()} kcal", style = MaterialTheme.typography.labelLarge) }
             }
             GlassButtonGroup(
                 checked = Meal.entries.map { it == meal }, onCheckedChange = { i, c -> if (c) meal = Meal.entries[i] },

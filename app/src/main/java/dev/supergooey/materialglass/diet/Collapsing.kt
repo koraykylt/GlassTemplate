@@ -1,0 +1,110 @@
+package dev.supergooey.materialglass.diet
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import dev.supergooey.materialglass.R
+import kotlin.math.roundToInt
+
+/**
+ * Google Sans Flex at any weight. The font is variable, so every weight is the
+ * same file with a different `wght` axis; families are cached by weight step
+ * so scrolling doesn't rebuild a typeface every frame. `ROND` rounds the
+ * letterforms to match the shapes.
+ */
+object Flex {
+    private val cache = HashMap<Int, FontFamily>()
+
+    fun family(weight: Int, opticalSize: Float): FontFamily = cache.getOrPut(weight * 1000 + opticalSize.toInt()) {
+        FontFamily(
+            Font(
+                R.font.google_sans_flex, FontWeight(weight),
+                variationSettings = FontVariation.Settings(
+                    FontVariation.weight(weight),
+                    FontVariation.Setting("opsz", opticalSize.coerceIn(6f, 144f)),
+                    FontVariation.Setting("ROND", 100f),
+                ),
+            ),
+        )
+    }
+
+    fun style(weight: Float, size: Float): TextStyle {
+        val w = ((weight / 20f).roundToInt() * 20).coerceIn(100, 1000)
+        return TextStyle(fontFamily = family(w, size), fontWeight = FontWeight(w), fontSize = size.sp, lineHeight = (size * 1.1f).sp)
+    }
+}
+
+private val ExpandedHeader = 124.dp
+private val CollapsedHeader = 68.dp
+
+/**
+ * A screen with a big title that collapses as its list scrolls: the title
+ * shrinks and its weight slides from bold to thin, and back again smoothly on
+ * the way up. Glass floats over the list from outside, so the list just needs
+ * the padding this hands it.
+ */
+@Composable
+fun CollapsingScreen(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    bottomClearance: Dp = 112.dp,
+    content: @Composable (state: LazyListState, padding: PaddingValues) -> Unit,
+) {
+    val state = rememberLazyListState()
+    val density = LocalDensity.current
+    val top = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val bottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val collapsePx = with(density) { (ExpandedHeader - CollapsedHeader).toPx() }
+    val progress by remember(state) {
+        derivedStateOf { if (state.firstVisibleItemIndex > 0) 1f else (state.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f) }
+    }
+
+    Box(modifier.fillMaxSize()) {
+        content(state, PaddingValues(top = top + ExpandedHeader, bottom = bottom + bottomClearance))
+        val p = progress
+        Box(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = (p * 3f).coerceAtMost(0.94f)))
+                .height(top + lerp(ExpandedHeader, CollapsedHeader, p)),
+        ) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, end = 24.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text(
+                    subtitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { alpha = (1f - p * 2.2f).coerceIn(0f, 1f) }.height(lerp(20.dp, 0.dp, p.coerceAtMost(0.5f) * 2f)),
+                )
+                Text(title, style = Flex.style(lerp(800f, 220f, p), lerp(44f, 26f, p)), color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+}
