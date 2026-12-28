@@ -150,39 +150,55 @@ class DietStore(context: Context) {
             .putString("weights", JSONObject().also { o -> weights.forEach { (d, w) -> o.put(d.toString(), w.toDouble()) } }.toString())
             .putString("sex", profile.sex.name).putInt("age", profile.age).putInt("height", profile.heightCm)
             .putFloat("weight", profile.weightKg).putFloat("target", profile.targetKg)
-            .putString("activity", profile.activity.name).putString("goal", profile.goal.name).putFloat("rate", profile.rateKgPerWeek)
+            .putString("activity", profile.activity.name).putString("goalType", profile.goal.name).putFloat("rate", profile.rateKgPerWeek)
             .putBoolean("profileSet", profileSet).putInt("waterGoal", waterGoal)
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
             .putString("apiKey", apiKey).putString("model", model)
             .apply()
     }
 
+    private fun intPref(key: String, default: Int) = runCatching { prefs.getInt(key, default) }.getOrDefault(default)
+    private fun floatPref(key: String, default: Float) = runCatching { prefs.getFloat(key, default) }.getOrDefault(default)
+    private fun boolPref(key: String, default: Boolean) = runCatching { prefs.getBoolean(key, default) }.getOrDefault(default)
+    private fun stringPref(key: String, default: String) = runCatching { prefs.getString(key, default) ?: default }.getOrDefault(default)
+
     private fun loadSettings() {
         profile = Profile(
-            sex = Sex.valueOf(prefs.getString("sex", Sex.Male.name)!!), age = prefs.getInt("age", 30),
-            heightCm = prefs.getInt("height", 175), weightKg = prefs.getFloat("weight", 75f), targetKg = prefs.getFloat("target", 75f),
-            activity = Activity.valueOf(prefs.getString("activity", Activity.Moderate.name)!!),
-            goal = GoalType.valueOf(prefs.getString("goal", GoalType.Maintain.name)!!),
-            rateKgPerWeek = prefs.getFloat("rate", 0.5f),
+            sex = runCatching { Sex.valueOf(stringPref("sex", Sex.Male.name)) }.getOrDefault(Sex.Male),
+            age = intPref("age", 30),
+            heightCm = intPref("height", 175),
+            weightKg = floatPref("weight", 75f),
+            targetKg = floatPref("target", 75f),
+            activity = runCatching { Activity.valueOf(stringPref("activity", Activity.Moderate.name)) }.getOrDefault(Activity.Moderate),
+            goal = runCatching { GoalType.valueOf(stringPref("goalType", GoalType.Maintain.name)) }.getOrDefault(GoalType.Maintain),
+            rateKgPerWeek = floatPref("rate", 0.5f),
         )
-        profileSet = prefs.getBoolean("profileSet", false)
-        waterGoal = prefs.getInt("waterGoal", 8)
-        seedIndex = prefs.getInt("seed", -1); themeMode = prefs.getInt("themeMode", 0)
-        apiKey = prefs.getString("apiKey", "") ?: ""; model = prefs.getString("model", "gemini-helium") ?: "gemini-helium"
+        profileSet = boolPref("profileSet", false)
+        waterGoal = intPref("waterGoal", 8)
+        seedIndex = intPref("seed", -1)
+        themeMode = intPref("themeMode", 0)
+        apiKey = stringPref("apiKey", "")
+        model = stringPref("model", "gemini-helium")
     }
 
     private fun load(raw: String) {
-        JSONArray(raw).let { a ->
-            for (i in 0 until a.length()) a.getJSONObject(i).run {
-                entries += Entry(
-                    getLong("id"), getLong("day"), Meal.valueOf(getString("meal")), getString("name"), getString("emoji"),
-                    getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(),
-                    getDouble("f").toFloat(), optString("source", "db"),
-                )
+        runCatching {
+            JSONArray(raw).let { a ->
+                for (i in 0 until a.length()) a.getJSONObject(i).run {
+                    entries += Entry(
+                        getLong("id"), getLong("day"), Meal.valueOf(getString("meal")), getString("name"), getString("emoji"),
+                        getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(),
+                        getDouble("f").toFloat(), optString("source", "db"),
+                    )
+                }
             }
         }
-        JSONObject(prefs.getString("water", "{}")!!).let { o -> o.keys().forEach { water[it.toLong()] = o.getInt(it) } }
-        JSONObject(prefs.getString("weights", "{}")!!).let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }
+        runCatching {
+            JSONObject(stringPref("water", "{}")).let { o -> o.keys().forEach { water[it.toLong()] = o.getInt(it) } }
+        }
+        runCatching {
+            JSONObject(stringPref("weights", "{}")).let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }
+        }
     }
 
     /** First launch: a week of plausible history so Insights isn't empty, and a start on today. */
