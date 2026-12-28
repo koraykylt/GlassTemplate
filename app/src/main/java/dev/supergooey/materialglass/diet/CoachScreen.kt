@@ -54,6 +54,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.components.GlassButtonSize
+import dev.supergooey.materialglass.components.GlassFloatingToolbarDefaults
+import dev.supergooey.materialglass.components.GlassIconButton
+import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
+import dev.supergooey.materialglass.glass.GlassScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -85,22 +90,28 @@ class CoachState {
 
 private val Suggestions = listOf(
     "What should I eat next?",
-    "Give me a recipe for what's left today",
+    "Turkish dinner idea for what's left",
+    "Lighter Turkish breakfast options",
     "How am I doing this week?",
     "High-protein snack ideas",
     "Why am I not losing weight?",
 )
 
 @Composable
-fun CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () -> Unit) {
+fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () -> Unit) {
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
     val density = LocalDensity.current
     val ime = with(density) { WindowInsets.ime.getBottom(density).toDp() }
     val nav = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    val inputBottom = if (ime > 0.dp) ime + 8.dp else nav + 88.dp
+    // Floating toolbar sits at nav + 16.dp with ContainerHeight (80.dp) -> top is nav + 96.dp.
+    // Using maxOf keeps the bar smoothly riding down with the keyboard and resting cleanly
+    // above the toolbar without ever dropping behind it.
+    val toolbarTop = nav + 16.dp + GlassFloatingToolbarDefaults.ContainerHeight + 4.dp
+    val inputBottom = maxOf(ime + 8.dp, toolbarTop)
+    val canSend = draft.isNotBlank() && !coach.loading
 
-    CollapsingScreen(title = "Coach", subtitle = "Advice from Gemini, built on your numbers", bottomClearance = 190.dp) { listState, padding ->
+    CollapsingScreen(title = "Coach", subtitle = "Advice from Gemini, built on your numbers", bottomClearance = 210.dp) { listState, padding ->
         Box(Modifier.fillMaxSize()) {
             val count = coach.messages.size
             LaunchedEffect(count, coach.loading) {
@@ -121,7 +132,7 @@ fun CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () -> Unit) {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Avatar()
-                            Text("Hi! I can see your targets, today's meals and your week. Ask me anything.", style = MaterialTheme.typography.bodyLarge)
+                            Text("Hi! I can see your targets, today's meals and your week. Ask in English or Turkish.", style = MaterialTheme.typography.bodyLarge)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             Suggestions.forEach { s -> AssistChip({ coach.send(s, store, scope) }, { Text(s) }) }
@@ -139,21 +150,46 @@ fun CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () -> Unit) {
                 }
             }
 
-            Surface(
-                Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = inputBottom).fillMaxWidth(),
-                shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp,
+            // Floating liquid-glass input bar + matching glass send button.
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = inputBottom)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .glass(
+                            cornerRadius = 32.dp,
+                            tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+                            appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Medium),
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     TextField(
-                        draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Ask your coach") }, maxLines = 3,
+                        draft, { draft = it },
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        placeholder = { Text("Ask your coach") },
+                        maxLines = 3,
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
                         ),
                     )
-                    FilledIconButton({ coach.send(draft, store, scope); draft = "" }, enabled = draft.isNotBlank() && !coach.loading) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, "Send")
-                    }
+                }
+                GlassIconButton(
+                    onClick = { if (canSend) { coach.send(draft, store, scope); draft = "" } },
+                    size = GlassButtonSize.Medium,
+                    containerColor = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tintAlpha = if (canSend) 0.52f else 0.22f,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, "Send")
                 }
             }
         }

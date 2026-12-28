@@ -29,8 +29,40 @@ enum class Meal(val label: String, val emoji: String) {
 
 /** A food with its nutrition per 100 g, so any portion in grams is exact arithmetic. */
 data class Food(
-    val name: String, val emoji: String, val servingLabel: String, val servingGrams: Float,
-    val kcal100: Float, val p100: Float, val c100: Float, val f100: Float,
+    val name: String,
+    val emoji: String,
+    val servingLabel: String,
+    val servingGrams: Float,
+    val kcal100: Float,
+    val p100: Float,
+    val c100: Float,
+    val f100: Float,
+    val unitLabel: String? = null,
+    val unitGrams: Float = servingGrams,
+    val defaultCount: Float = 1f,
+    val countable: Boolean = false,
+    val supportsFat: Boolean = false,
+    val aliases: String = "",
+    val mealHint: Meal? = null,
+)
+
+/** Quick cooking fats & sides offered inside the ingredient editor. */
+data class ExtraOption(
+    val id: String,
+    val label: String,
+    val emoji: String,
+    val unit: String,
+    val steps: List<Float>,
+    val kcal100: Float,
+    val p100: Float,
+    val c100: Float,
+    val f100: Float,
+)
+
+val CookingExtras = listOf(
+    ExtraOption("olive_oil", "Olive oil", "🫒", "g", listOf(0f, 5f, 10f, 15f), 884f, 0f, 0f, 100f),
+    ExtraOption("butter", "Butter", "🧈", "g", listOf(0f, 5f, 10f, 15f), 717f, 0.9f, 0.1f, 81f),
+    ExtraOption("bread", "Bread", "🍞", "slice", listOf(0f, 1f, 2f), 265f, 9f, 49f, 3.2f),
 )
 
 /** One diary line: totals are for the whole portion and kept as floats; rounding happens only when shown. */
@@ -40,38 +72,92 @@ data class Entry(
 )
 
 /** A serving's label values, turned into per-100 g. */
-private fun food(name: String, emoji: String, label: String, grams: Float, kcal: Int, p: Int, c: Int, f: Int): Food {
+private fun food(
+    name: String,
+    emoji: String,
+    label: String,
+    grams: Float,
+    kcal: Int,
+    p: Float,
+    c: Float,
+    f: Float,
+    unitLabel: String? = null,
+    unitGrams: Float = grams,
+    defaultCount: Float = 1f,
+    countable: Boolean = false,
+    supportsFat: Boolean = false,
+    aliases: String = "",
+    mealHint: Meal? = null,
+): Food {
     val k = 100f / grams
-    return Food(name, emoji, label, grams, kcal * k, p * k, c * k, f * k)
+    return Food(
+        name, emoji, label, grams, kcal * k, p * k, c * k, f * k,
+        unitLabel, unitGrams, defaultCount, countable, supportsFat, aliases, mealHint,
+    )
 }
 
 val FoodDb = listOf(
-    food("Oatmeal with berries", "🥣", "1 bowl", 240f, 310, 11, 52, 6),
-    food("Scrambled eggs", "🍳", "2 eggs", 120f, 190, 13, 2, 14),
-    food("Greek yogurt", "🥛", "170 g pot", 170f, 130, 17, 6, 4),
-    food("Avocado toast", "🥑", "1 slice", 100f, 280, 7, 27, 17),
-    food("Banana", "🍌", "1 medium", 118f, 105, 1, 27, 0),
-    food("Apple", "🍎", "1 medium", 182f, 95, 0, 25, 0),
-    food("Almonds", "🌰", "a handful", 28f, 165, 6, 6, 14),
-    food("Protein shake", "🥤", "1 scoop", 35f, 150, 25, 6, 3),
-    food("Chicken salad", "🥗", "1 plate", 300f, 420, 38, 18, 22),
-    food("Grilled chicken breast", "🍗", "1 breast", 150f, 250, 47, 0, 5),
-    food("Brown rice", "🍚", "1 cup", 195f, 215, 5, 45, 2),
-    food("Salmon fillet", "🐟", "1 fillet", 150f, 310, 34, 0, 19),
-    food("Pasta with tomato sauce", "🍝", "1 plate", 300f, 480, 15, 85, 9),
-    food("Veggie burrito bowl", "🌯", "1 bowl", 400f, 540, 20, 78, 16),
-    food("Sushi roll", "🍣", "6 pieces", 180f, 300, 12, 48, 6),
-    food("Margherita pizza", "🍕", "2 slices", 220f, 540, 22, 66, 20),
-    food("Cheeseburger", "🍔", "1 burger", 200f, 520, 28, 40, 28),
-    food("Caesar salad", "🥬", "1 bowl", 250f, 330, 9, 14, 27),
-    food("Tomato soup", "🍅", "1 bowl", 300f, 160, 4, 28, 4),
-    food("Steamed broccoli", "🥦", "1 cup", 90f, 55, 4, 11, 1),
-    food("Sweet potato", "🍠", "1 medium", 130f, 115, 2, 27, 0),
-    food("Dark chocolate", "🍫", "3 squares", 30f, 170, 2, 13, 12),
-    food("Ice cream", "🍨", "1 scoop", 66f, 140, 2, 16, 7),
-    food("Latte", "☕", "350 ml", 350f, 150, 8, 13, 6),
-    food("Orange juice", "🍊", "250 ml", 250f, 110, 2, 26, 0),
-    food("Hummus & carrots", "🥕", "1 pack", 120f, 180, 6, 20, 9),
+    // --- Breakfast / Kahvaltı ---
+    food("Eggs (yumurta)", "🍳", "1 egg", 55f, 78, 6.9f, 0.6f, 5.2f, unitLabel = "egg", unitGrams = 55f, defaultCount = 2f, countable = true, supportsFat = true, aliases = "egg yumurta boiled fried sahanda omlet", mealHint = Meal.Breakfast),
+    food("Menemen", "🍅", "1 bowl", 250f, 240, 12f, 11f, 16f, supportsFat = true, aliases = "menemen egg tomato turkish breakfast", mealHint = Meal.Breakfast),
+    food("Beyaz peynir (feta)", "🧀", "1 slice", 30f, 79, 5.1f, 0.8f, 6.2f, unitLabel = "slice", unitGrams = 30f, defaultCount = 2f, countable = true, aliases = "feta cheese beyaz peynir kahvalti", mealHint = Meal.Breakfast),
+    food("Kaşar peyniri", "🧀", "1 slice", 25f, 88, 6.3f, 0.5f, 6.8f, unitLabel = "slice", unitGrams = 25f, defaultCount = 2f, countable = true, aliases = "kasar kashar cheese cheddar", mealHint = Meal.Breakfast),
+    food("Simit", "🥯", "1 simit", 100f, 320, 9.5f, 56f, 6.5f, unitLabel = "simit", unitGrams = 100f, countable = true, aliases = "simit sesame bagel gevrek", mealHint = Meal.Breakfast),
+    food("Whole wheat bread", "🍞", "1 slice", 30f, 74, 3.0f, 13f, 1.0f, unitLabel = "slice", unitGrams = 30f, defaultCount = 2f, countable = true, aliases = "tam bugday ekmek bread dilim", mealHint = Meal.Breakfast),
+    food("White bread (somun)", "🥖", "1 slice", 30f, 80, 2.7f, 15f, 1.0f, unitLabel = "slice", unitGrams = 30f, defaultCount = 2f, countable = true, aliases = "beyaz ekmek somun bread", mealHint = Meal.Breakfast),
+    food("Olives (zeytin)", "🫒", "5 olives", 20f, 29, 0.2f, 1.0f, 2.8f, unitLabel = "olive", unitGrams = 4f, defaultCount = 6f, countable = true, aliases = "zeytin olive siyah yesil", mealHint = Meal.Breakfast),
+    food("Honey & kaymak", "🍯", "1 tbsp", 30f, 128, 0.6f, 13f, 8.2f, unitLabel = "tbsp", unitGrams = 30f, countable = true, aliases = "bal kaymak honey cream", mealHint = Meal.Breakfast),
+    food("Sucuk (grilled)", "🌭", "1 serving", 50f, 165, 9.0f, 1.0f, 14f, unitLabel = "serving", unitGrams = 50f, supportsFat = true, aliases = "sucuk sausage turkish", mealHint = Meal.Breakfast),
+    food("Peynirli börek", "🥐", "1 piece", 120f, 330, 10f, 31f, 18f, unitLabel = "piece", unitGrams = 120f, countable = true, aliases = "borek pastry cheese su boregi", mealHint = Meal.Breakfast),
+    food("Oatmeal with berries", "🥣", "1 bowl", 240f, 310, 11f, 52f, 6f, aliases = "yulaf oatmeal porridge berries", mealHint = Meal.Breakfast),
+    food("Süzme yoğurt (Greek)", "🥛", "150 g", 150f, 145, 13f, 5.5f, 7.5f, aliases = "greek yogurt suzme yogurt", mealHint = Meal.Breakfast),
+    food("Avocado toast", "🥑", "1 slice", 100f, 280, 7f, 27f, 17f, unitLabel = "slice", unitGrams = 100f, countable = true, aliases = "avokado tost toast", mealHint = Meal.Breakfast),
+
+    // --- Lunch & Dinner / Öğle & Akşam ---
+    food("Mercimek çorbası", "🍲", "1 bowl", 300f, 180, 9f, 26f, 4.5f, supportsFat = true, aliases = "lentil soup mercimek corba", mealHint = Meal.Lunch),
+    food("Ezogelin çorbası", "🍲", "1 bowl", 300f, 195, 8f, 29f, 5f, supportsFat = true, aliases = "ezogelin soup corba", mealHint = Meal.Lunch),
+    food("Kuru fasulye", "🫘", "1 plate", 250f, 290, 14f, 40f, 8f, supportsFat = true, aliases = "white bean stew kuru fasulye", mealHint = Meal.Dinner),
+    food("Pirinç pilavı", "🍚", "1 cup", 180f, 285, 4.5f, 48f, 8f, supportsFat = true, aliases = "rice pilaf pirinc pilavi", mealHint = Meal.Lunch),
+    food("Bulgur pilavı", "🍚", "1 cup", 180f, 240, 6.5f, 40f, 6f, supportsFat = true, aliases = "bulgur pilaf pilavi", mealHint = Meal.Lunch),
+    food("Izgara köfte", "🍖", "1 meatball", 30f, 72, 5.5f, 2.0f, 4.6f, unitLabel = "köfte", unitGrams = 30f, defaultCount = 5f, countable = true, supportsFat = true, aliases = "kofte meatball grilled izgara", mealHint = Meal.Dinner),
+    food("Tavuk şiş", "🍢", "1 skewer", 180f, 270, 42f, 2f, 10f, supportsFat = true, aliases = "chicken skewer tavuk sis", mealHint = Meal.Dinner),
+    food("Grilled chicken breast", "🍗", "1 breast", 150f, 248, 46f, 0f, 5.4f, unitLabel = "breast", unitGrams = 150f, countable = true, supportsFat = true, aliases = "tavuk gogsu izgara chicken breast", mealHint = Meal.Dinner),
+    food("Lahmacun", "🫓", "1 lahmacun", 120f, 290, 13f, 36f, 10f, unitLabel = "lahmacun", unitGrams = 120f, defaultCount = 2f, countable = true, aliases = "lahmacun flatbread mince", mealHint = Meal.Dinner),
+    food("Kıymalı pide", "🥖", "1 portion", 200f, 510, 22f, 56f, 21f, unitLabel = "portion", unitGrams = 200f, countable = true, aliases = "pide minced meat kiymali kasarli", mealHint = Meal.Dinner),
+    food("Mantı (with yogurt)", "🥟", "1 plate", 280f, 430, 19f, 54f, 15f, aliases = "manti dumplings turkish yogurt", mealHint = Meal.Dinner),
+    food("Karnıyarık", "🍆", "1 eggplant", 250f, 340, 16f, 18f, 23f, unitLabel = "piece", unitGrams = 250f, countable = true, aliases = "karniyarik stuffed eggplant patlican", mealHint = Meal.Dinner),
+    food("İmam bayıldı", "🍆", "1 eggplant", 240f, 260, 4f, 22f, 17f, unitLabel = "piece", unitGrams = 240f, countable = true, aliases = "imam bayildi zeytinyagli eggplant", mealHint = Meal.Dinner),
+    food("Zeytinyağlı taze fasulye", "🫛", "1 plate", 220f, 165, 4f, 16f, 9f, supportsFat = true, aliases = "green beans olive oil taze fasulye", mealHint = Meal.Lunch),
+    food("Çoban salata", "🥗", "1 bowl", 250f, 95, 2.5f, 12f, 4.5f, supportsFat = true, aliases = "coban shepherd salad salata", mealHint = Meal.Lunch),
+    food("Cacık", "🥒", "1 bowl", 200f, 100, 5.5f, 6.5f, 5.5f, aliases = "cacik yogurt cucumber tzatziki", mealHint = Meal.Lunch),
+    food("Kısır", "🥗", "1 bowl", 180f, 280, 6f, 42f, 10f, aliases = "kisir bulgur salad", mealHint = Meal.Lunch),
+    food("Hummus (humus)", "🥙", "100 g", 100f, 220, 7.5f, 18f, 13f, aliases = "humus hummus chickpea nohut", mealHint = Meal.Lunch),
+    food("Salmon fillet (somon)", "🐟", "1 fillet", 150f, 310, 34f, 0f, 19f, unitLabel = "fillet", unitGrams = 150f, countable = true, supportsFat = true, aliases = "salmon somon fish balik", mealHint = Meal.Dinner),
+    food("Chicken salad", "🥗", "1 plate", 300f, 420, 38f, 18f, 22f, supportsFat = true, aliases = "tavuklu salata chicken salad", mealHint = Meal.Lunch),
+    food("Pasta with tomato sauce", "🍝", "1 plate", 300f, 480, 15f, 85f, 9f, supportsFat = true, aliases = "makarna pasta tomato sauce", mealHint = Meal.Dinner),
+    food("Sushi roll", "🍣", "6 pieces", 180f, 300, 12f, 48f, 6f, unitLabel = "piece", unitGrams = 30f, defaultCount = 6f, countable = true, aliases = "sushi suşi", mealHint = Meal.Lunch),
+    food("Margherita pizza", "🍕", "1 slice", 110f, 270, 11f, 33f, 10f, unitLabel = "slice", unitGrams = 110f, defaultCount = 2f, countable = true, aliases = "pizza dilim", mealHint = Meal.Dinner),
+    food("Cheeseburger", "🍔", "1 burger", 200f, 520, 28f, 40f, 28f, unitLabel = "burger", unitGrams = 200f, countable = true, aliases = "burger cheeseburger", mealHint = Meal.Dinner),
+    food("Sweet potato", "🍠", "1 medium", 130f, 115, 2f, 27f, 0.2f, unitLabel = "potato", unitGrams = 130f, countable = true, supportsFat = true, aliases = "tatli patates sweet potato", mealHint = Meal.Dinner),
+    food("Steamed broccoli", "🥦", "1 cup", 90f, 35, 3f, 6f, 0.4f, supportsFat = true, aliases = "brokoli broccoli", mealHint = Meal.Dinner),
+
+    // --- Drinks & Snacks / İçecek & Ara Öğün ---
+    food("Ayran", "🥛", "1 glass", 200f, 74, 3.6f, 5.2f, 4.2f, unitLabel = "glass", unitGrams = 200f, countable = true, aliases = "ayran yogurt drink", mealHint = Meal.Snack),
+    food("Turkish tea (çay)", "🍵", "1 glass", 100f, 1, 0f, 0.2f, 0f, unitLabel = "glass", unitGrams = 100f, countable = true, aliases = "cay tea turkish siyah", mealHint = Meal.Snack),
+    food("Turkish coffee (sade)", "☕", "1 cup", 70f, 2, 0.1f, 0.3f, 0f, unitLabel = "cup", unitGrams = 70f, countable = true, aliases = "turk kahvesi coffee sade", mealHint = Meal.Snack),
+    food("Latte", "☕", "350 ml", 350f, 150, 8f, 13f, 6f, unitLabel = "cup", unitGrams = 350f, countable = true, aliases = "latte kahve coffee", mealHint = Meal.Snack),
+    food("Baklava", "🍯", "1 slice", 45f, 195, 2.5f, 24f, 10f, unitLabel = "slice", unitGrams = 45f, countable = true, aliases = "baklava fistikli dessert tatli", mealHint = Meal.Snack),
+    food("Sütlaç (rice pudding)", "🍮", "1 bowl", 200f, 240, 6f, 42f, 5f, unitLabel = "bowl", unitGrams = 200f, countable = true, aliases = "sutlac rice pudding tatli", mealHint = Meal.Snack),
+    food("Yogurt (plain / yoğurt)", "🥛", "1 bowl", 200f, 122, 7f, 9.4f, 6.6f, aliases = "yogurt sade ev yogurdu", mealHint = Meal.Snack),
+    food("Banana (muz)", "🍌", "1 medium", 118f, 105, 1.3f, 27f, 0.4f, unitLabel = "banana", unitGrams = 118f, countable = true, aliases = "muz banana", mealHint = Meal.Snack),
+    food("Apple (elma)", "🍎", "1 medium", 182f, 95, 0.5f, 25f, 0.3f, unitLabel = "apple", unitGrams = 182f, countable = true, aliases = "elma apple", mealHint = Meal.Snack),
+    food("Almonds (badem)", "🌰", "a handful", 28f, 165, 6f, 6f, 14f, aliases = "badem almonds kuruyemis", mealHint = Meal.Snack),
+    food("Hazelnuts (fındık)", "🌰", "a handful", 28f, 176, 4.2f, 4.7f, 17f, aliases = "findik hazelnuts kuruyemis", mealHint = Meal.Snack),
+    food("Walnuts (ceviz)", "🌰", "a handful", 30f, 196, 4.6f, 4.1f, 19.6f, aliases = "ceviz walnuts kuruyemis", mealHint = Meal.Snack),
+    food("Roasted chickpeas (leblebi)", "🟡", "30 g", 30f, 112, 6f, 18f, 1.8f, aliases = "leblebi roasted chickpea", mealHint = Meal.Snack),
+    food("Protein shake", "🥤", "1 scoop", 35f, 150, 25f, 6f, 3f, unitLabel = "scoop", unitGrams = 35f, countable = true, aliases = "protein shake whey", mealHint = Meal.Snack),
+    food("Dark chocolate", "🍫", "3 squares", 30f, 170, 2f, 13f, 12f, aliases = "bitter cikolata dark chocolate", mealHint = Meal.Snack),
+    food("Orange juice", "🍊", "250 ml", 250f, 110, 2f, 26f, 0.5f, unitLabel = "glass", unitGrams = 250f, countable = true, aliases = "portakal suyu orange juice", mealHint = Meal.Snack),
 )
 
 /** Diary, profile and settings: in memory, saved to SharedPreferences on every change. */
@@ -105,6 +191,11 @@ class DietStore(context: Context) {
     fun addPortion(name: String, emoji: String, grams: Float, kcal100: Float, p100: Float, c100: Float, f100: Float, meal: Meal, source: String) {
         val k = grams / 100f
         entries += Entry(System.nanoTime(), today, meal, name, emoji, grams, kcal100 * k, p100 * k, c100 * k, f100 * k, source)
+        save()
+    }
+
+    fun addExact(name: String, emoji: String, grams: Float, kcal: Float, p: Float, c: Float, f: Float, meal: Meal, source: String = "db") {
+        entries += Entry(System.nanoTime(), today, meal, name, emoji, grams, kcal, p, c, f, source)
         save()
     }
 
@@ -208,14 +299,9 @@ class DietStore(context: Context) {
             val day = today - back
             val meals = if (back == 0) listOf(Meal.Breakfast to 2) else Meal.entries.map { it to (1 + rnd.nextInt(2)) }
             for ((meal, n) in meals) repeat(n) {
-                val pool = when (meal) {
-                    Meal.Breakfast -> FoodDb.subList(0, 5)
-                    Meal.Lunch -> FoodDb.subList(8, 15)
-                    Meal.Dinner -> FoodDb.subList(9, 18)
-                    Meal.Snack -> FoodDb.subList(4, 8) + FoodDb.subList(21, 26)
-                }
+                val pool = FoodDb.filter { it.mealHint == meal }.ifEmpty { FoodDb }
                 val f = pool.random(rnd)
-                val g = f.servingGrams
+                val g = f.unitGrams * f.defaultCount
                 entries += Entry(System.nanoTime() + entries.size, day, meal, f.name, f.emoji, g, f.kcal100 * g / 100, f.p100 * g / 100, f.c100 * g / 100, f.f100 * g / 100)
             }
             if (back > 0) water[day] = 4 + rnd.nextInt(5)

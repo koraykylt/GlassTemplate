@@ -95,8 +95,18 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilledTonalIconButton(onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassIconButton(
+                    onClick = onClose,
+                    size = GlassButtonSize.Small,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tintAlpha = 0.25f,
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 Text("Scan meal", style = Flex.style(700f, 28f))
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 280.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
