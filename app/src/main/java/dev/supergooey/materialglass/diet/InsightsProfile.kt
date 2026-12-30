@@ -192,12 +192,32 @@ private fun WeightChart(values: List<Float>) {
     val color = MaterialTheme.colorScheme.primary
     val lo = values.min() - 0.5f
     val hi = values.max() + 0.5f
+    val reveal = remember(values) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(values) { reveal.animateTo(1f, androidx.compose.animation.core.tween(650)) }
     Canvas(Modifier.fillMaxWidth().height(110.dp)) {
         val pad = 8.dp.toPx()
         fun pt(i: Int) = Offset(pad + (size.width - 2 * pad) * i / (values.size - 1), pad + (size.height - 2 * pad) * (1 - (values[i] - lo) / (hi - lo)))
-        val path = Path().apply { values.indices.forEach { if (it == 0) moveTo(pt(it).x, pt(it).y) else lineTo(pt(it).x, pt(it).y) } }
+        val total = values.size - 1
+        val maxIdx = (reveal.value * total)
+        val path = Path().apply {
+            moveTo(pt(0).x, pt(0).y)
+            for (i in 1..total) {
+                if (i <= maxIdx) {
+                    lineTo(pt(i).x, pt(i).y)
+                } else if (i - 1 < maxIdx) {
+                    val f = maxIdx - (i - 1)
+                    val a = pt(i - 1)
+                    val b = pt(i)
+                    lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+                }
+            }
+        }
         drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-        values.indices.forEach { drawCircle(color, 5.dp.toPx(), pt(it)) }
+        values.indices.forEach { i ->
+            if (i <= maxIdx + 0.05f) {
+                drawCircle(color, 5.dp.toPx(), pt(i))
+            }
+        }
     }
 }
 
@@ -227,10 +247,15 @@ fun GoalsScreen(store: DietStore) {
     CollapsingScreen(title = "Goals", subtitle = "Your plan") { state, padding ->
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Daily target", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("${t.kcal} kcal", style = Flex.style(800f, 44f), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        AnimatedCounter(
+                            value = t.kcal,
+                            suffix = " kcal",
+                            style = Flex.style(800f, 44f),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
                         Text(
                             "Protein ${t.protein} g · Carbs ${t.carbs} g · Fat ${t.fat} g",
                             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -414,7 +439,7 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Text(
-                    "Nourish v2.0 (build 12)",
+                    "Nourish v2.1 (build 13)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

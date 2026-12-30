@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,13 +60,16 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!store.profileSet) item("setup") { SetupCard(onSetup) }
             item("summary") {
-                Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         CalorieRing(eaten, t.kcal)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Stat("Eaten", "$eaten")
-                            Stat("Target", "${t.kcal}")
-                            Stat("Meals", "${entries.map { it.meal }.distinct().size}/4")
+                            Stat("Eaten", eaten)
+                            Stat("Target", t.kcal)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("${entries.map { it.meal }.distinct().size}/4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Meals", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
@@ -75,7 +79,7 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
                     }
                 }
             }
-            item("water") { WaterCard(store) }
+            item("water") { WaterCard(store, Modifier.staggeredEntrance(1)) }
 
             for (meal in Meal.entries) {
                 val mealEntries = entries.filter { it.meal == meal }
@@ -93,7 +97,7 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
                 items(mealEntries, key = { it.id }) { entry ->
                     EntryRow(
                         entry,
-                        Modifier.padding(horizontal = 16.dp).glassRadialMenuSource(menu, key = entry.id)
+                        Modifier.animateItem().padding(horizontal = 16.dp).glassRadialMenuSource(menu, key = entry.id)
                             .graphicsLayer { alpha = if (menu.sourceKey == entry.id) 0f else 1f },
                     )
                 }
@@ -127,29 +131,41 @@ private fun SetupCard(onSetup: () -> Unit) {
 }
 
 @Composable
-private fun Stat(label: String, value: String) {
+private fun Stat(label: String, value: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        AnimatedCounter(value = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun WaterCard(store: DietStore) {
+private fun WaterCard(store: DietStore, modifier: Modifier = Modifier) {
     val n = store.glasses()
-    Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+    val haptics = rememberNourishHaptics()
+    Surface(modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Water", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(store.waterGoal) { i ->
-                        Text("💧", Modifier.graphicsLayer { alpha = if (i < n) 1f else 0.25f }, style = MaterialTheme.typography.titleMedium)
+                        val filled = i < n
+                        val scale by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (filled) 1f else 0.78f,
+                            animationSpec = NourishMotion.bouncyPop(),
+                            label = "dropScale",
+                        )
+                        val alpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (filled) 1f else 0.25f,
+                            animationSpec = NourishMotion.effects(),
+                            label = "dropAlpha",
+                        )
+                        Text("💧", Modifier.graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }, style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Text("$n of ${store.waterGoal} glasses", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            FilledTonalIconButton(onClick = { store.addWater(-1) }) { Icon(Icons.Rounded.Remove, "Remove a glass") }
-            FilledTonalIconButton(onClick = { store.addWater(1) }) { Icon(Icons.Rounded.Add, "Add a glass") }
+            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1) }) { Icon(Icons.Rounded.Remove, "Remove a glass") }
+            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1) }) { Icon(Icons.Rounded.Add, "Add a glass") }
         }
     }
 }

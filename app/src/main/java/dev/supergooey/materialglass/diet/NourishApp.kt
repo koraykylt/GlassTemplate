@@ -10,6 +10,17 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -145,13 +156,29 @@ fun NourishApp(store: DietStore) {
             val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::openPhoto) }
             fun scanWith(launch: () -> Unit) { fabOpen = false; if (store.apiKey.isBlank()) needKey = true else launch() }
 
+            val haptics = rememberNourishHaptics()
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                when (tab) {
-                    Tab.Today -> TodayScreen(store, menu, onSetup = { tab = Tab.Goals })
-                    Tab.Workout -> WorkoutScreen(store, onLogWorkout = { ex -> overlay = Overlay.LogWorkout(ex) })
-                    Tab.Insights -> InsightsScreen(store)
-                    Tab.Coach -> CoachScreen(store, coach, onOpenGoals = { tab = Tab.Goals })
-                    Tab.Goals -> GoalsScreen(store)
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        val enter = slideInHorizontally(NourishMotion.spatial()) { if (forward) it / 8 else -it / 8 } +
+                            fadeIn(NourishMotion.effects()) +
+                            scaleIn(NourishMotion.spatial(), initialScale = 0.97f)
+                        val exit = slideOutHorizontally(NourishMotion.spatial()) { if (forward) -it / 10 else it / 10 } +
+                            fadeOut(tween(150)) +
+                            scaleOut(NourishMotion.spatial(), targetScale = 0.98f)
+                        enter togetherWith exit
+                    },
+                    label = "tabTransition",
+                ) { currentTab ->
+                    when (currentTab) {
+                        Tab.Today -> TodayScreen(store, menu, onSetup = { tab = Tab.Goals })
+                        Tab.Workout -> WorkoutScreen(store, onLogWorkout = { ex -> overlay = Overlay.LogWorkout(ex) })
+                        Tab.Insights -> InsightsScreen(store)
+                        Tab.Coach -> CoachScreen(store, coach, onOpenGoals = { tab = Tab.Goals })
+                        Tab.Goals -> GoalsScreen(store)
+                    }
                 }
 
                 GlassRadialMenu(
@@ -163,46 +190,69 @@ fun NourishApp(store: DietStore) {
                     ),
                 ) { key -> store.entries.firstOrNull { it.id == key }?.let { EntryRow(it) } }
 
-                when (val o = overlay) {
-                    Overlay.None -> {
-                        val exit = with(LocalDensity.current) { 140.dp.toPx() }
-                        val slideAway = Modifier.offset { IntOffset(0, (menu.progress.value.coerceAtLeast(0f) * exit).roundToInt()) }
-                        GlassHorizontalFloatingToolbar(
-                            showFab = false, onFabClick = {},
-                            modifier = Modifier.align(Alignment.BottomCenter).then(slideAway)
-                                .windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp),
-                        ) {
-                            listOf(
-                                Tab.Today to Icons.Rounded.Restaurant,
-                                Tab.Workout to Icons.Rounded.FitnessCenter,
-                                Tab.Insights to Icons.Rounded.AutoGraph,
-                                Tab.Coach to Icons.Rounded.AutoAwesome,
-                                Tab.Goals to Icons.Rounded.Tune,
-                            ).forEach { (t, icon) ->
-                                GlassToolbarItem(selected = tab == t, onClick = { tab = t; fabOpen = false }) { Icon(icon, t.label) }
+                AnimatedContent(
+                    targetState = overlay,
+                    transitionSpec = {
+                        if (targetState != Overlay.None) {
+                            (slideInVertically(NourishMotion.spatial()) { it / 5 } +
+                                fadeIn(tween(200)) +
+                                scaleIn(NourishMotion.spatial(), initialScale = 0.95f)) togetherWith
+                                fadeOut(tween(150))
+                        } else {
+                            fadeIn(tween(180)) togetherWith
+                                (slideOutVertically(NourishMotion.spatial()) { it / 6 } +
+                                    fadeOut(tween(160)) +
+                                    scaleOut(NourishMotion.spatial(), targetScale = 0.96f))
+                        }
+                    },
+                    label = "overlayTransition",
+                ) { o ->
+                    when (o) {
+                        Overlay.None -> {
+                            Box(Modifier.fillMaxSize()) {
+                                val exit = with(LocalDensity.current) { 140.dp.toPx() }
+                                val slideAway = Modifier.offset { IntOffset(0, (menu.progress.value.coerceAtLeast(0f) * exit).roundToInt()) }
+                                GlassHorizontalFloatingToolbar(
+                                    showFab = false, onFabClick = {},
+                                    modifier = Modifier.align(Alignment.BottomCenter).then(slideAway)
+                                        .windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp),
+                                ) {
+                                    listOf(
+                                        Tab.Today to Icons.Rounded.Restaurant,
+                                        Tab.Workout to Icons.Rounded.FitnessCenter,
+                                        Tab.Insights to Icons.Rounded.AutoGraph,
+                                        Tab.Coach to Icons.Rounded.AutoAwesome,
+                                        Tab.Goals to Icons.Rounded.Tune,
+                                    ).forEach { (t, icon) ->
+                                        GlassToolbarItem(
+                                            selected = tab == t,
+                                            onClick = { if (tab != t) haptics.tick(); tab = t; fabOpen = false },
+                                        ) { Icon(icon, t.label) }
+                                    }
+                                }
+                                if (tab == Tab.Today) {
+                                    GlassFabMenu(
+                                        expanded = fabOpen, onExpandedChange = { fabOpen = it },
+                                        modifier = Modifier.align(Alignment.BottomEnd).then(slideAway)
+                                            .windowInsetsPadding(WindowInsets.navigationBars).padding(end = 16.dp, bottom = 96.dp),
+                                    ) {
+                                        GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Scan with AI") }, { Icon(Icons.Rounded.PhotoCamera, null) })
+                                        GlassFabMenuItem(
+                                            { scanWith { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+                                            { Text("From photos") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
+                                        )
+                                        GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add }, { Text("Search foods") }, { Icon(Icons.Rounded.Search, null) })
+                                    }
+                                }
                             }
                         }
-                        if (tab == Tab.Today) {
-                            GlassFabMenu(
-                                expanded = fabOpen, onExpandedChange = { fabOpen = it },
-                                modifier = Modifier.align(Alignment.BottomEnd).then(slideAway)
-                                    .windowInsetsPadding(WindowInsets.navigationBars).padding(end = 16.dp, bottom = 96.dp),
-                            ) {
-                                GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Scan with AI") }, { Icon(Icons.Rounded.PhotoCamera, null) })
-                                GlassFabMenuItem(
-                                    { scanWith { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
-                                    { Text("From photos") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
-                                )
-                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add }, { Text("Search foods") }, { Icon(Icons.Rounded.Search, null) })
-                            }
-                        }
+                        Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None })
+                        is Overlay.LogWorkout -> LogWorkoutScreen(store, o.exercise, onClose = { overlay = Overlay.None })
+                        is Overlay.Scan -> ScanScreen(
+                            store, o.bitmap, o.jpeg, onClose = { overlay = Overlay.None },
+                            onRetake = { overlay = Overlay.None; scanWith { camera.launch(photoUri) } },
+                        )
                     }
-                    Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None })
-                    is Overlay.LogWorkout -> LogWorkoutScreen(store, o.exercise, onClose = { overlay = Overlay.None })
-                    is Overlay.Scan -> ScanScreen(
-                        store, o.bitmap, o.jpeg, onClose = { overlay = Overlay.None },
-                        onRetake = { overlay = Overlay.None; scanWith { camera.launch(photoUri) } },
-                    )
                 }
             }
 

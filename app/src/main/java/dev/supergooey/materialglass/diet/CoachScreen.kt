@@ -198,9 +198,11 @@ fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () 
                         }
                     }
                 }
-                itemsIndexed(coach.messages) { _, m -> Bubble(m) }
+                itemsIndexed(coach.messages, key = { i, m -> "${i}_${m.fromUser}_${m.text.hashCode()}" }) { _, m ->
+                    Box(Modifier.animateItem()) { Bubble(m) }
+                }
                 if (coach.loading) item("loading") {
-                    NeuralThinkingCard(isNano = store.aiMode == 1)
+                    Box(Modifier.animateItem()) { NeuralThinkingCard(isNano = store.aiMode == 1) }
                 }
                 if (coach.messages.isNotEmpty() && !coach.loading) item("reset") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ coach.reset() }) { Text("New chat") } }

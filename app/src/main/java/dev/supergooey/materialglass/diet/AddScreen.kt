@@ -256,7 +256,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                 ) {
                     // Hero nutrition summary card.
                     Surface(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().staggeredEntrance(0),
                         shape = RoundedCornerShape(32.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                     ) {
@@ -274,7 +274,11 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                     Text("${totalGrams.roundToInt()} g total", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("${totalKcal.roundToInt()}", style = Flex.style(700f, 34f), color = MaterialTheme.colorScheme.primary)
+                                    AnimatedCounter(
+                                        value = totalKcal.roundToInt(),
+                                        style = Flex.style(700f, 34f),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                     Text("kcal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

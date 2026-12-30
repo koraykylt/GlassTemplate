@@ -89,7 +89,7 @@ fun GlassScope.WorkoutScreen(
         ) {
             item("summary") {
                 Surface(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0),
                     shape = RoundedCornerShape(36.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
@@ -99,8 +99,8 @@ fun GlassScope.WorkoutScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                "$todayBurned",
+                            AnimatedCounter(
+                                value = todayBurned,
                                 style = Flex.style(700f, 50f),
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -225,7 +225,7 @@ fun GlassScope.WorkoutScreen(
             } else {
                 items(store.workouts, key = { it.id }) { w ->
                     Surface(
-                        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                        Modifier.animateItem().padding(horizontal = 16.dp).fillMaxWidth(),
                         shape = RoundedCornerShape(28.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {

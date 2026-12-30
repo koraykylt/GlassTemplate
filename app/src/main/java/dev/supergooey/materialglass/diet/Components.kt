@@ -60,8 +60,8 @@ fun CalorieRing(eaten: Int, goal: Int, modifier: Modifier = Modifier, diameter: 
             if (progress > 0f) drawArc(color, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "${kotlin.math.abs(goal - eaten)}",
+            AnimatedCounter(
+                value = kotlin.math.abs(goal - eaten),
                 style = Flex.style(700f, 48f),
                 color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
@@ -122,11 +122,22 @@ fun PillToggle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val haptics = rememberNourishHaptics()
+    val interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val bg by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+        animationSpec = NourishMotion.effects(),
+        label = "pillBg",
+    )
+    val fg by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = NourishMotion.effects(),
+        label = "pillFg",
+    )
     Surface(
-        onClick = onClick,
-        modifier = modifier,
+        onClick = { haptics.tick(); onClick() },
+        interactionSource = interactionSource,
+        modifier = modifier.pressBounce(interactionSource, pressedScale = 0.94f),
         shape = androidx.compose.foundation.shape.CircleShape,
         color = bg,
     ) {
