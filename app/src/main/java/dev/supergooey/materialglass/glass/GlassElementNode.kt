@@ -110,11 +110,13 @@ internal class GlassElementNode(
     }
 
     override fun ContentDrawScope.draw() {
+        val wasNull = contentLayer == null
         val layer = contentLayer
             ?: currentValueOf(LocalGraphicsContext).createGraphicsLayer().also { contentLayer = it }
         // Recorded, not drawn: the scope draws it above the glass. Later
         // re-records (ripples, etc.) reach the overlay without redrawing it,
         // since the overlay only references this layer.
         layer.record { this@draw.drawContent() }
+        if (wasNull) scope.invalidate()
     }
 }
