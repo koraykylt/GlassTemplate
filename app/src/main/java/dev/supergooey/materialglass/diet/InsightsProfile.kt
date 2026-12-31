@@ -111,7 +111,7 @@ fun InsightsScreen(store: DietStore) {
             }
             item {
                 Card("Kilo takibi") {
-                    val pts = store.weights.toSortedMap().entries.toList().takeLast(8)
+                    val pts = store.weights.toSortedMap().entries.toList().takeLast(14)
                     val latest = pts.lastOrNull()?.value ?: store.profile.weightKg
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -125,7 +125,23 @@ fun InsightsScreen(store: DietStore) {
                         }
                         FilledTonalButton({ logWeight = true }) { Text("Kilo gir") }
                     }
-                    if (pts.size >= 2) WeightChart(pts.map { it.value })
+                    if (pts.size >= 2) {
+                        WeightChart(pts.map { it.value })
+                        Text(
+                            "Düz çizgi: tartı · Kesikli çizgi: 7 günlük EMA trend",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item {
+                Card("Haftalık sapma özeti") {
+                    Text(
+                        store.weeklyDeviationSummary(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
             item {
@@ -243,33 +259,43 @@ private fun WeekChart(totals: List<Int>, goal: Int) {
 @Composable
 private fun WeightChart(values: List<Float>) {
     val color = MaterialTheme.colorScheme.primary
+    val emaColor = MaterialTheme.colorScheme.tertiary
+    val emaValues = remember(values) {
+        val alpha = 2f / (7f + 1f)
+        val out = mutableListOf<Float>()
+        values.forEachIndexed { i, v ->
+            out += if (i == 0) v else (v * alpha + out.last() * (1f - alpha))
+        }
+        out
+    }
     val lo = values.min() - 0.5f
     val hi = values.max() + 0.5f
     val reveal = remember(values) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(values) { reveal.animateTo(1f, androidx.compose.animation.core.tween(650)) }
     Canvas(Modifier.fillMaxWidth().height(110.dp)) {
         val pad = 8.dp.toPx()
-        fun pt(i: Int) = Offset(pad + (size.width - 2 * pad) * i / (values.size - 1), pad + (size.height - 2 * pad) * (1 - (values[i] - lo) / (hi - lo)))
+        fun pt(i: Int, v: Float) = Offset(pad + (size.width - 2 * pad) * i / (values.size - 1), pad + (size.height - 2 * pad) * (1 - (v - lo) / (hi - lo)))
         val total = values.size - 1
         val maxIdx = (reveal.value * total)
         val path = Path().apply {
-            moveTo(pt(0).x, pt(0).y)
+            moveTo(pt(0, values[0]).x, pt(0, values[0]).y)
             for (i in 1..total) {
-                if (i <= maxIdx) {
-                    lineTo(pt(i).x, pt(i).y)
-                } else if (i - 1 < maxIdx) {
+                if (i <= maxIdx) lineTo(pt(i, values[i]).x, pt(i, values[i]).y)
+                else if (i - 1 < maxIdx) {
                     val f = maxIdx - (i - 1)
-                    val a = pt(i - 1)
-                    val b = pt(i)
+                    val a = pt(i - 1, values[i - 1]); val b = pt(i, values[i])
                     lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
                 }
             }
         }
+        val emaPath = Path().apply {
+            moveTo(pt(0, emaValues[0]).x, pt(0, emaValues[0]).y)
+            for (i in 1..total) lineTo(pt(i, emaValues[i]).x, pt(i, emaValues[i]).y)
+        }
+        drawPath(emaPath, emaColor.copy(alpha = 0.85f), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
         drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
         values.indices.forEach { i ->
-            if (i <= maxIdx + 0.05f) {
-                drawCircle(color, 5.dp.toPx(), pt(i))
-            }
+            if (i <= maxIdx + 0.05f) drawCircle(color, 5.dp.toPx(), pt(i, values[i]))
         }
     }
 }
@@ -359,6 +385,13 @@ fun GoalsScreen(store: DietStore) {
                             Text("Açıkken Bugün halkası yakılan net kaloriyi ekler", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(store.eatBackExercise, { store.eatBackExercise = it; store.save() })
+                    }
+                    if (store.eatBackExercise) {
+                        Text("Telafi oranı (muhafazakâr için %50–75 önerilir)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val pcts = listOf(50, 75, 100)
+                        Segmented(pcts.map { "%$it" }, pcts.indexOf(store.exerciseCompensationPct).coerceAtLeast(1)) {
+                            store.exerciseCompensationPct = pcts[it]; store.save()
+                        }
                     }
                 }
             }
@@ -561,6 +594,13 @@ fun GoalsScreen(store: DietStore) {
                         onValueChange = { store.model = it.trim(); store.save() },
                         label = "Bulut model (önerilen: gemini-3.5-flash-lite)",
                     )
+                    PillTextField(
+                        value = store.coachMemory,
+                        onValueChange = { store.coachMemory = it; store.save() },
+                        label = "AI hafıza / kalıcı notlar",
+                        placeholder = "Örn: Shake'te lor yerine süzme peynir kullanıyorum",
+                        singleLine = false,
+                    )
                 }
             }
             item {
@@ -607,6 +647,12 @@ fun GoalsScreen(store: DietStore) {
                                 selected = opt in store.equipment,
                                 onClick = { store.toggleEquipment(opt) },
                             )
+                        }
+                    }
+                    Text("Genel antrenman zamanı (Koç öğün zamanlamasını buna göre önerir)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Sabah", "Öğle", "Akşam", "Esnek").forEach { w ->
+                            PillToggle(w, store.workoutTimeHint == w, { store.workoutTimeHint = w; store.save() })
                         }
                     }
                 }
@@ -657,13 +703,48 @@ fun GoalsScreen(store: DietStore) {
                 }
             }
             item {
+                val ctx = LocalContext.current
+                var backupMsg by remember { mutableStateOf<String?>(null) }
                 var confirmClear by remember { mutableStateOf(false) }
-                Card("Veriler") {
+
+                val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+                ) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            ctx.contentResolver.openOutputStream(uri)?.use { it.write(store.exportJson().toByteArray()) }
+                            backupMsg = "Yedek başarıyla kaydedildi."
+                        }.onFailure { backupMsg = "Kaydedilemedi: ${it.message}" }
+                    }
+                }
+                val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                ) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            store.importJson(text).onSuccess { backupMsg = it }.onFailure { backupMsg = "Hata: ${it.message}" }
+                        }.onFailure { backupMsg = "Okunamadı: ${it.message}" }
+                    }
+                }
+
+                Card("Veriler & yedekleme") {
                     Text(
-                        "Yeni kurulumlar demo veri olmadan tamamen boş başlar. Eski sürümden güncellediysen aşağıdaki butonla geçmişi temizleyebilirsin.",
+                        "Tüm öğün, özel yemek, su, kilo, antrenman ve koç geçmişini tek JSON dosyasında yedekleyip geri yükleyebilirsin (API anahtarı dahil edilmez).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { exportLauncher.launch("nourish-yedek-${LocalDate.now()}.json") },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Yedek al") }
+                        FilledTonalButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Yedek yükle") }
+                    }
+                    backupMsg?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
                     FilledTonalButton({ confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Öğün ve geçmiş kayıtları temizle")
                     }
@@ -680,7 +761,7 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Text(
-                    "Nourish v2.6 (build 19)",
+                    "Nourish v2.7 (build 20)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

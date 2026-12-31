@@ -70,6 +70,19 @@
                 android:resource="@xml/nourish_widget_info" />
         </receiver>
 
+        <!-- Compact 2x2 home screen widget -->
+        <receiver
+            android:name=".diet.NourishMiniWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.nourish.diet.ACTION_MINI_WIDGET_WATER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nourish_mini_widget_info" />
+        </receiver>
+
         <!-- Play Services Barcode Scanner model metadata -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

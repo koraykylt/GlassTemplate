@@ -699,6 +699,7 @@
     entries: [], workouts: [], water: {}, weights: {},
     profile: { sex: 'Female', age: 22, heightCm: 165, weightKg: 60, targetKg: 56, activity: 'Light', goal: 'Lose', rateKgPerWeek: 0.5 },
     profileSet: false, waterGoal: 8,
+    customFoods: [], creatineDays: [], caffeineCups: {},
     allergies: [], likedFoods: '', dislikedFoods: '', equipment: ['Bodyweight'],
     themeMode: 0, accent: 'sage', apiKey: '', model: 'gemini-3.5-flash-lite',
   });
@@ -707,6 +708,7 @@
     catch { return defaultState(); }
   })();
   const save = () => localStorage.setItem('nourish_web_v1', JSON.stringify(state));
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   let activeTab = 'today';
   let fabOpen = false;
@@ -886,6 +888,18 @@
       </div>
     </div>`;
 
+    const crOn = (state.creatineDays || []).includes(td);
+    const caf = (state.caffeineCups || {})[td] || 0;
+    html += `<div class="card" style="padding:14px 16px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="pill ${crOn ? 'on' : ''}" id="btnCreatine">${crOn ? '✓ ' : ''}💊 Kreatin</button>
+        <div class="grow"></div>
+        <span class="small" style="font-weight:600">☕ Kafein: ${caf} fincan</span>
+        <button class="icon-btn" style="width:32px;height:32px;min-width:32px;font-size:16px" data-caf="-1">−</button>
+        <button class="icon-btn" style="width:32px;height:32px;min-width:32px;font-size:16px" data-caf="1">+</button>
+      </div>
+    </div>`;
+
     for (const m of MEALS) {
       const list = entries.filter((e) => e.meal === m.id);
       const sum = r(list.reduce((s, e) => s + e.kcal, 0));
@@ -913,6 +927,16 @@
     const sc = $('setupCard'); if (sc) sc.onclick = () => { activeTab = 'goals'; render(); };
     content.querySelectorAll('[data-water]').forEach((b) => b.onclick = () => {
       state.water[td] = Math.max(0, Math.min(20, (state.water[td] || 0) + +b.dataset.water));
+      save(); renderToday();
+    });
+    const crBtn = $('btnCreatine'); if (crBtn) crBtn.onclick = () => {
+      state.creatineDays = state.creatineDays || [];
+      state.creatineDays = crOn ? state.creatineDays.filter((x) => x !== td) : [...state.creatineDays, td];
+      save(); renderToday();
+    };
+    content.querySelectorAll('[data-caf]').forEach((b) => b.onclick = () => {
+      state.caffeineCups = state.caffeineCups || {};
+      state.caffeineCups[td] = Math.max(0, Math.min(15, (state.caffeineCups[td] || 0) + +b.dataset.caf));
       save(); renderToday();
     });
     content.querySelectorAll('[data-del-entry]').forEach((b) => b.onclick = () => {
@@ -1198,10 +1222,16 @@
       <div class="field"><label>Sevmediğin yemekler</label><input id="dislikedIn" value="${esc(state.dislikedFoods)}" placeholder="Örn: patlıcan, bamya" /></div>
     </div>`;
 
-    html += `<div class="card"><div class="card-title">Veriler</div>
+    html += `<div class="card"><div class="card-title">Veriler &amp; yedekleme</div>
+      <div class="small">Tüm öğün, su, kilo, antrenman ve özel yemek kayıtlarını JSON dosyası olarak yedekleyip geri yükleyebilirsin. API anahtarı güvenlik için yedeğe dahil edilmez.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="btn btn-tonal" id="btnExport">Yedek al</button>
+        <button class="btn btn-secondary" id="btnImport">Yedek yükle</button>
+      </div>
+      <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
       <button class="btn btn-secondary btn-block" id="btnClear">Öğün ve geçmiş kayıtları temizle</button>
     </div>`;
-    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.4 · iPhone Safari için optimize edildi</div>`;
+    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.7 · iPhone Safari için optimize edildi</div>`;
 
     content.innerHTML = html;
     content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; state.profileSet=true; save(); renderGoals(); });
@@ -1223,6 +1253,28 @@
     $('apiKeyInput').oninput = (e) => { state.apiKey = e.target.value.trim(); save(); };
     $('likedIn').oninput = (e) => { state.likedFoods = e.target.value; save(); };
     $('dislikedIn').oninput = (e) => { state.dislikedFoods = e.target.value; save(); };
+    $('btnExport').onclick = () => {
+      const safe = Object.assign({ schemaVersion: 2, exportedAt: new Date().toISOString() }, state, { apiKey: '' });
+      const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `nourish-web-yedek-${todayKey()}.json`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Yedek indirildi');
+    };
+    $('btnImport').onclick = () => $('importFile').click();
+    $('importFile').onchange = async (e) => {
+      const file = e.target.files?.[0]; e.target.value = '';
+      if (!file) return;
+      try {
+        const obj = JSON.parse(await file.text());
+        const keepKey = state.apiKey;
+        state = Object.assign(defaultState(), obj, { apiKey: keepKey });
+        save(); applyTheme(); showToast('Yedek geri yüklendi'); renderGoals();
+      } catch {
+        showToast('Geçersiz yedek dosyası');
+      }
+    };
     $('btnClear').onclick = () => {
       if (confirm('Tüm öğün, su, kilo ve antrenman kayıtları silinsin mi?')) {
         state.entries=[]; state.workouts=[]; state.water={}; state.weights={}; save(); showToast('Geçmiş temizlendi'); renderGoals();
@@ -1285,12 +1337,50 @@
     showToast(`${entry.name} eklendi`);
   }
 
+  function openCustomFoodOverlay(meal) {
+    openOverlay('Özel yemek / şablon',
+      `<div class="card">
+        <div class="small">Sık yediğin kahvaltı, shake veya tabağı bir kez kaydet; tek dokunuşla ekle.</div>
+        <div class="field"><label>Ad</label><input id="cfName" placeholder="Örn: Sabah shake" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="field"><label>Gram</label><input id="cfG" type="number" value="200" /></div>
+          <div class="field"><label>Kalori (kcal)</label><input id="cfK" type="number" value="350" /></div>
+          <div class="field"><label>Protein (g)</label><input id="cfP" type="number" value="25" /></div>
+          <div class="field"><label>Karb (g)</label><input id="cfC" type="number" value="35" /></div>
+        </div>
+        <div class="field"><label>Yağ (g)</label><input id="cfF" type="number" value="10" /></div>
+      </div>`,
+      `<button class="btn btn-primary btn-block" id="btnCfSave">Kaydet ve ekle</button>`
+    );
+    $('btnCfSave').onclick = () => {
+      const name = $('cfName').value.trim();
+      const g = Math.max(5, parseFloat($('cfG').value) || 100);
+      const kcal = Math.max(0, parseFloat($('cfK').value) || 0);
+      const p = Math.max(0, parseFloat($('cfP').value) || 0);
+      const c = Math.max(0, parseFloat($('cfC').value) || 0);
+      const f = Math.max(0, parseFloat($('cfF').value) || 0);
+      if (!name) return showToast('Önce isim yaz');
+      const cf = { id: Date.now(), name, emoji: '🧩', grams: g, kcal, p, c, f };
+      state.customFoods = state.customFoods || [];
+      state.customFoods.unshift(cf);
+      save();
+      addEntry({ meal, name, emoji: '🧩', grams: g, kcal, p, c, f, source: 'custom' });
+      closeOverlay();
+    };
+  }
+
   function openAddOverlay() {
     let meal = currentMealId(), query = '';
     const drawList = () => {
       const list = FOODS.filter((f) => !query || f.name.toLowerCase().includes(query) || f.aliases.includes(query));
+      const customs = (state.customFoods || []).filter((cf) => !query || cf.name.toLowerCase().includes(query));
       openOverlay('Yemek ekle',
-        `<div class="field"><input id="foodSearch" placeholder="Yemek ara (Türkçe veya İngilizce)" value="${esc(query)}"/></div>
+        `<div class="row" style="gap:8px">
+           <div class="field grow"><input id="foodSearch" placeholder="Yemek ara (Türkçe veya İngilizce)" value="${esc(query)}"/></div>
+           <button class="icon-btn" id="btnNewCf" title="Özel yemek">+</button>
+         </div>
+         ${customs.length ? `<div class="section-head"><span>🧩 Özel yemeklerim</span></div>
+         <div class="pills">${customs.map((cf, i) => `<button class="pill" data-cf="${i}">${esc(cf.name)} · ${r(cf.kcal)}</button>`).join('')}</div>` : ''}
          ${list.map((f, i) => {
            const w = allergenWarnings(f, state.allergies);
            const refG = f.unitG * f.def;
@@ -1307,6 +1397,11 @@
         `<div class="seg">${MEALS.map((m)=>`<button class="${meal===m.id?'on':''}" data-om="${m.id}">${m.label}</button>`).join('')}</div>`
       );
       $('foodSearch').oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; drawList(); const el=$('foodSearch'); el.focus(); el.setSelectionRange(pos,pos); };
+      $('btnNewCf').onclick = () => openCustomFoodOverlay(meal);
+      overlayBody.querySelectorAll('[data-cf]').forEach((b) => b.onclick = () => {
+        const cf = customs[+b.dataset.cf];
+        if (cf) { addEntry({ meal, name: cf.name, emoji: cf.emoji || '🧩', grams: cf.grams, kcal: cf.kcal, p: cf.p, c: cf.c, f: cf.f, source: 'custom' }); closeOverlay(); }
+      });
       overlayBody.querySelectorAll('[data-fi]').forEach((b) => b.onclick = () => openPortionOverlay(FOODS[+b.dataset.fi], meal));
       overlayFoot.querySelectorAll('[data-om]').forEach((b) => b.onclick = () => { meal = b.dataset.om; overlayFoot.querySelectorAll('[data-om]').forEach(x=>x.classList.toggle('on', x===b)); });
     };

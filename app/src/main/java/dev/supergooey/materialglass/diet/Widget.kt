@@ -49,10 +49,11 @@ class NourishWidgetProvider : AppWidgetProvider() {
             waterObj.put(todayKey, next)
             prefs.edit().putString("water", waterObj.toString()).apply()
             updateAll(context)
+            NourishMiniWidgetProvider.updateAll(context)
         }
     }
 
-    private data class WidgetPalette(
+    internal data class WidgetPalette(
         val isDark: Boolean,
         val surface: Int,
         val surfaceTop: Int,
@@ -80,7 +81,7 @@ class NourishWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun resolvePalette(context: Context, seedIndex: Int, themeMode: Int): WidgetPalette {
+        internal fun resolvePalette(context: Context, seedIndex: Int, themeMode: Int): WidgetPalette {
             val sysDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             val dark = when (themeMode) { 1 -> false; 2 -> true; else -> sysDark }
             val chosenSeed = Seeds.filterNotNull().getOrNull(seedIndex)?.let {
@@ -139,7 +140,7 @@ class NourishWidgetProvider : AppWidgetProvider() {
             return ColorUtils.HSLToColor(hsl)
         }
 
-        private fun renderBackdrop(w: Int, h: Int, density: Float, pal: WidgetPalette): Bitmap {
+        internal fun renderBackdrop(w: Int, h: Int, density: Float, pal: WidgetPalette): Bitmap {
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             val radius = 28f * density
@@ -178,7 +179,7 @@ class NourishWidgetProvider : AppWidgetProvider() {
             return bmp
         }
 
-        private fun renderRing(sizePx: Int, density: Float, eaten: Int, goal: Int, pal: WidgetPalette): Bitmap {
+        internal fun renderRing(sizePx: Int, density: Float, eaten: Int, goal: Int, pal: WidgetPalette): Bitmap {
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             val stroke = 11f * density
@@ -383,3 +384,109 @@ class NourishWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+/**
+ * Compact 2×2 Nourish home-screen widget displaying the calorie ring and a live
+ * water +1 pill button, matching the app's dynamic Material You × Liquid Glass palette.
+ */
+class NourishMiniWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { id -> renderMini(context, appWidgetManager, id) }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_MINI_WIDGET_WATER) {
+            val prefs = context.getSharedPreferences("nourish", Context.MODE_PRIVATE)
+            val todayKey = LocalDate.now().toEpochDay().toString()
+            val waterObj = runCatching { JSONObject(prefs.getString("water", "{}") ?: "{}") }.getOrDefault(JSONObject())
+            val next = (waterObj.optInt(todayKey, 0) + 1).coerceIn(0, 20)
+            waterObj.put(todayKey, next)
+            prefs.edit().putString("water", waterObj.toString()).apply()
+            updateAll(context)
+            NourishWidgetProvider.updateAll(context)
+        }
+    }
+
+    companion object {
+        const val ACTION_MINI_WIDGET_WATER = "app.nourish.diet.ACTION_MINI_WIDGET_WATER"
+
+        fun updateAll(context: Context) {
+            runCatching {
+                val mgr = AppWidgetManager.getInstance(context)
+                val ids = mgr.getAppWidgetIds(ComponentName(context, NourishMiniWidgetProvider::class.java))
+                ids.forEach { id -> renderMini(context, mgr, id) }
+            }
+        }
+
+        private fun renderMini(context: Context, mgr: AppWidgetManager, widgetId: Int) {
+            val prefs = context.getSharedPreferences("nourish", Context.MODE_PRIVATE)
+            val todayEpoch = LocalDate.now().toEpochDay()
+            val seedIndex = runCatching { prefs.getInt("seed", -1) }.getOrDefault(-1)
+            val themeMode = runCatching { prefs.getInt("themeMode", 0) }.getOrDefault(0)
+            val pal = NourishWidgetProvider.resolvePalette(context, seedIndex, themeMode)
+
+            val profile = Profile(
+                sex = runCatching { Sex.valueOf(prefs.getString("sex", Sex.Male.name) ?: Sex.Male.name) }.getOrDefault(Sex.Male),
+                age = runCatching { prefs.getInt("age", 30) }.getOrDefault(30),
+                heightCm = runCatching { prefs.getInt("height", 175) }.getOrDefault(175),
+                weightKg = runCatching { prefs.getFloat("weight", 75f) }.getOrDefault(75f),
+                targetKg = runCatching { prefs.getFloat("target", 75f) }.getOrDefault(75f),
+                activity = runCatching { Activity.valueOf(prefs.getString("activity", Activity.Moderate.name) ?: Activity.Moderate.name) }.getOrDefault(Activity.Moderate),
+                goal = runCatching { GoalType.valueOf(prefs.getString("goalType", GoalType.Maintain.name) ?: GoalType.Maintain.name) }.getOrDefault(GoalType.Maintain),
+                rateKgPerWeek = runCatching { prefs.getFloat("rate", 0.5f) }.getOrDefault(0.5f),
+            )
+            val target = Nutrition.targets(profile)
+
+            var eaten = 0.0
+            runCatching {
+                val arr = JSONArray(prefs.getString("entries2", "[]") ?: "[]")
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optLong("day") == todayEpoch) {
+                        eaten += o.optDouble("kcal", 0.0)
+                    }
+                }
+            }
+            val waterGoal = runCatching { prefs.getInt("waterGoal", 8) }.getOrDefault(8)
+            val waterToday = runCatching {
+                JSONObject(prefs.getString("water", "{}") ?: "{}").optInt(todayEpoch.toString(), 0)
+            }.getOrDefault(0)
+
+            val density = context.resources.displayMetrics.density.coerceIn(1.5f, 3.5f)
+            val bgBmp = NourishWidgetProvider.renderBackdrop((144 * density).roundToInt(), (144 * density).roundToInt(), density, pal)
+            val ringBmp = NourishWidgetProvider.renderRing((96 * density).roundToInt(), density, eaten.roundToInt(), target.kcal, pal)
+
+            val views = RemoteViews(context.packageName, R.layout.widget_nourish_mini).apply {
+                setImageViewBitmap(R.id.mini_bg_img, bgBmp)
+                setImageViewBitmap(R.id.mini_ring_img, ringBmp)
+                setTextViewText(R.id.mini_water_btn, "💧 $waterToday/$waterGoal +")
+                setTextColor(R.id.mini_water_btn, pal.onSurface)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setColorStateList(R.id.mini_water_btn, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(pal.btnBg))
+                }
+
+                val openIntent = PendingIntent.getActivity(
+                    context,
+                    10,
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                setOnClickPendingIntent(R.id.mini_root, openIntent)
+
+                val waterIntent = PendingIntent.getBroadcast(
+                    context,
+                    11,
+                    Intent(context, NourishMiniWidgetProvider::class.java).apply { action = ACTION_MINI_WIDGET_WATER },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                setOnClickPendingIntent(R.id.mini_water_btn, waterIntent)
+            }
+            mgr.updateAppWidget(widgetId, views)
+        }
+    }
+}
+

@@ -296,6 +296,14 @@ fun NourishApp(store: DietStore) {
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(0.5f to "0.5×", 1f to "1×", 1.5f to "1.5×", 2f to "2×").forEach { (mult, label) ->
+                                    TextButton(
+                                        onClick = { editGrams = (entry.grams * mult).coerceIn(5f, 1500f) },
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+                                }
+                            }
                             Slider(
                                 value = editGrams.coerceIn(5f, maxG),
                                 onValueChange = { editGrams = it },
@@ -337,6 +345,49 @@ fun NourishApp(store: DietStore) {
                         }
                     },
                 )
+            }
+
+            // Floating Undo banner for accidental entry/workout deletions.
+            val undoEntry = store.lastDeletedEntry
+            val undoWorkout = store.lastDeletedWorkout
+            if (undoEntry != null || undoWorkout != null) {
+                androidx.compose.runtime.LaunchedEffect(undoEntry?.id, undoWorkout?.id) {
+                    kotlinx.coroutines.delay(4500)
+                    store.lastDeletedEntry = null
+                    store.lastDeletedWorkout = null
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    ) {
+                        Row(
+                            Modifier.padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "${undoEntry?.name ?: undoWorkout?.name ?: "Kayıt"} silindi",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            TextButton({
+                                if (undoEntry != null) store.undoRemoveEntry()
+                                else store.undoRemoveWorkout()
+                            }) {
+                                Text("Geri al", color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
 
             if (needKey) AlertDialog(

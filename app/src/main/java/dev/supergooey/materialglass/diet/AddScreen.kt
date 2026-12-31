@@ -83,6 +83,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit, initialMeal: Mea
     var grams by remember { mutableFloatStateOf(100f) }
     var count by remember { mutableFloatStateOf(1f) }
     var portionOpen by remember { mutableStateOf(false) }
+    var showCreateCustom by remember { mutableStateOf(false) }
     val extras = remember { mutableStateMapOf<String, Float>() }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { delay(1800); toast = null } }
@@ -109,6 +110,9 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit, initialMeal: Mea
             it.name.contains(query, ignoreCase = true) ||
             it.aliases.contains(query, ignoreCase = true)
     }
+    val matchingCustom = store.customFoods.filter {
+        query.isBlank() || it.name.contains(query, ignoreCase = true)
+    }
     val recents = remember(store.entries.size) { store.recentFoods(8) }
 
     val surfaceColor = MaterialTheme.colorScheme.surface
@@ -130,7 +134,14 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit, initialMeal: Mea
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         tintAlpha = 0.25f,
                     ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
-                    Text("Yemek ekle", style = Flex.style(700f, 28f))
+                    Text("Yemek ekle", style = Flex.style(700f, 28f), modifier = Modifier.weight(1f))
+                    GlassIconButton(
+                        onClick = { showCreateCustom = true },
+                        size = GlassButtonSize.Small,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tintAlpha = 0.35f,
+                    ) { Icon(Icons.Rounded.Add, "Özel yemek oluştur") }
                 }
                 TextField(
                     query, { query = it }, singleLine = true, shape = CircleShape,
@@ -147,6 +158,17 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit, initialMeal: Mea
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 136.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (matchingCustom.isNotEmpty()) {
+                        item("customFoods") {
+                            QuickRowSection(
+                                "🧩 Özel yemeklerim",
+                                matchingCustom.map { FavoriteFood(it.name, it.emoji, it.servingGrams, it.kcal, it.p, it.c, it.f) },
+                            ) { cf ->
+                                store.addExact(cf.name, cf.emoji, cf.grams, cf.kcal, cf.p, cf.c, cf.f, meal, "custom")
+                                toast = "${cf.name} → ${meal.label} eklendi"
+                            }
+                        }
+                    }
                     if (query.isBlank() && store.favorites.isNotEmpty()) {
                         item("favs") {
                             QuickRowSection("⭐ Favoriler", store.favorites) { fav ->
@@ -473,6 +495,50 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit, initialMeal: Mea
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp),
                 shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             ) { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge) }
+        }
+
+        if (showCreateCustom) {
+            var cName by remember { mutableStateOf("") }
+            var cEmoji by remember { mutableStateOf("🍽️") }
+            var cGrams by remember { mutableStateOf("250") }
+            var cKcal by remember { mutableStateOf("") }
+            var cProt by remember { mutableStateOf("") }
+            var cCarb by remember { mutableStateOf("") }
+            var cFat by remember { mutableStateOf("") }
+            val num = { s: String -> s.replace(',', '.').toFloatOrNull() ?: 0f }
+            val valid = cName.isNotBlank() && num(cGrams) > 0f && (num(cKcal) > 0f || num(cProt) + num(cCarb) + num(cFat) > 0f)
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showCreateCustom = false },
+                title = { Text("Özel yemek / şablon") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillTextField(cEmoji, { cEmoji = it.take(2) }, "İkon", Modifier.width(68.dp))
+                            PillTextField(cName, { cName = it }, "Ad (örn: Sabit Shake)", Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillTextField(cGrams, { cGrams = it }, "Gram", Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                            PillTextField(cKcal, { cKcal = it }, "kcal", Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillTextField(cProt, { cProt = it }, "P (g)", Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                            PillTextField(cCarb, { cCarb = it }, "K (g)", Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                            PillTextField(cFat, { cFat = it }, "Y (g)", Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        enabled = valid,
+                        onClick = {
+                            store.addCustomFood(cName, cEmoji, num(cGrams), num(cKcal), num(cProt), num(cCarb), num(cFat))
+                            toast = "${cName.trim()} kaydedildi"
+                            showCreateCustom = false
+                        },
+                    ) { Text("Kaydet") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton({ showCreateCustom = false }) { Text("İptal") } },
+            )
         }
     }
 }

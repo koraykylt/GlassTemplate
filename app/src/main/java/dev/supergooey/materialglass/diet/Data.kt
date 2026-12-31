@@ -271,6 +271,23 @@ data class FavoriteFood(
     val f: Float,
 )
 
+data class CustomFood(
+    val id: Long,
+    val name: String,
+    val emoji: String,
+    val servingGrams: Float,
+    val kcal: Float,
+    val p: Float,
+    val c: Float,
+    val f: Float,
+)
+
+data class ExercisePr(
+    val bestVolumeKg: Float,
+    val lastSetsReps: String,
+    val sessionCount: Int,
+)
+
 /** Diary, profile and settings: in memory, saved to SharedPreferences on every change. */
 class DietStore(context: Context) {
     private val appContext = context.applicationContext
@@ -279,12 +296,25 @@ class DietStore(context: Context) {
     val entries = mutableStateListOf<Entry>()
     val workouts = mutableStateListOf<WorkoutLog>()
     val favorites = mutableStateListOf<FavoriteFood>()
+    val customFoods = mutableStateListOf<CustomFood>()
     val water = mutableStateMapOf<Long, Int>()
     val weights = mutableStateMapOf<Long, Float>()
+    val creatineDays = mutableStateMapOf<Long, Boolean>()
+    val caffeineCups = mutableStateMapOf<Long, Int>()
     var profile by mutableStateOf(Profile())
     var profileSet by mutableStateOf(false)
     var waterGoal by mutableIntStateOf(8)
     var eatBackExercise by mutableStateOf(false)
+    /** Percentage (50 / 75 / 100) of net exercise burn added to daily kcal goal when eatBackExercise is enabled. */
+    var exerciseCompensationPct by mutableIntStateOf(75)
+    /** Typical training window passed to AI Coach for carb/protein timing advice. */
+    var workoutTimeHint by mutableStateOf("Esnek")
+    /** Permanent user notes injected into AI Coach context (e.g. ingredient swaps). */
+    var coachMemory by mutableStateOf("")
+
+    /** Short-lived Undo buffers for accidental deletions. */
+    var lastDeletedEntry by mutableStateOf<Entry?>(null)
+    var lastDeletedWorkout by mutableStateOf<WorkoutLog?>(null)
 
     /** Currently viewed day on the Today tab (defaults to today). */
     var selectedDay by mutableStateOf(LocalDate.now().toEpochDay())
@@ -315,8 +345,10 @@ class DietStore(context: Context) {
     val targets: Targets get() = Nutrition.targets(profile)
     val today: Long get() = LocalDate.now().toEpochDay()
 
-    fun effectiveTargetKcal(day: Long = selectedDay): Int =
-        targets.kcal + if (eatBackExercise) burnedKcal(day) else 0
+    fun effectiveTargetKcal(day: Long = selectedDay): Int {
+        val bonus = if (eatBackExercise) (burnedKcal(day) * exerciseCompensationPct / 100f).roundToInt() else 0
+        return targets.kcal + bonus
+    }
 
     init {
         val raw = prefs.getString("entries2", null)
@@ -330,6 +362,10 @@ class DietStore(context: Context) {
         workouts.clear()
         water.clear()
         weights.clear()
+        creatineDays.clear()
+        caffeineCups.clear()
+        lastDeletedEntry = null
+        lastDeletedWorkout = null
         save()
     }
 
@@ -354,8 +390,76 @@ class DietStore(context: Context) {
     }
 
     fun removeWorkout(id: Long) {
+        lastDeletedWorkout = workouts.firstOrNull { it.id == id }
         workouts.removeAll { it.id == id }
         save()
+    }
+
+    fun undoRemoveWorkout() {
+        lastDeletedWorkout?.let { workouts.add(0, it); lastDeletedWorkout = null; save() }
+    }
+
+    fun exerciseStats(name: String): ExercisePr? {
+        val matches = workouts.filter { it.name.equals(name, ignoreCase = true) }
+        if (matches.isEmpty()) return null
+        return ExercisePr(
+            bestVolumeKg = matches.maxOf { it.volumeKg },
+            lastSetsReps = matches.firstOrNull { it.setsReps.isNotBlank() }?.setsReps.orEmpty(),
+            sessionCount = matches.size,
+        )
+    }
+
+    fun hasCreatine(day: Long = selectedDay) = creatineDays[day] == true
+    fun toggleCreatine(day: Long = selectedDay) { creatineDays[day] = !hasCreatine(day); save() }
+    fun caffeine(day: Long = selectedDay) = caffeineCups[day] ?: 0
+    fun addCaffeine(delta: Int, day: Long = selectedDay) { caffeineCups[day] = (caffeine(day) + delta).coerceIn(0, 12); save() }
+
+    fun addCustomFood(name: String, emoji: String, grams: Float, kcal: Float, p: Float, c: Float, f: Float) {
+        val (rec, _) = Nutrition.reconcile(
+            kcal * 100f / grams.coerceAtLeast(1f),
+            p * 100f / grams.coerceAtLeast(1f),
+            c * 100f / grams.coerceAtLeast(1f),
+            f * 100f / grams.coerceAtLeast(1f),
+        )
+        val k = grams.coerceAtLeast(1f) / 100f
+        customFoods.add(0, CustomFood(System.nanoTime(), name.trim(), emoji.ifBlank { "🍽️" }, grams.coerceAtLeast(1f), rec[0] * k, rec[1] * k, rec[2] * k, rec[3] * k))
+        save()
+    }
+
+    fun removeCustomFood(id: Long) {
+        customFoods.removeAll { it.id == id }
+        save()
+    }
+
+    /** Automatic one-sentence local diagnosis comparing weekday vs weekend kcal and protein gap. */
+    fun weeklyDeviationSummary(): String {
+        val days = (today - 6..today).map { it to forDay(it) }.filter { it.second.isNotEmpty() }
+        if (days.size < 2) return "Sapma özeti için en az 2 gün kayıt gerekli."
+        val weekday = days.filter { LocalDate.ofEpochDay(it.first).dayOfWeek.value <= 5 }
+        val weekend = days.filter { LocalDate.ofEpochDay(it.first).dayOfWeek.value >= 6 }
+        val avgProt = days.map { d -> d.second.sumOf { it.p.toDouble() } }.average().roundToInt()
+        val protDiff = avgProt - targets.protein
+        val protPart = when {
+            protDiff >= -10 -> "protein hedefte ($avgProt g/gün)"
+            else -> "proteinde günlük ${-protDiff} g açık var ($avgProt/${targets.protein} g)"
+        }
+        return if (weekday.isNotEmpty() && weekend.isNotEmpty()) {
+            val wdAvg = weekday.map { d -> d.second.sumOf { it.kcal.toDouble() } }.average().roundToInt()
+            val weAvg = weekend.map { d -> d.second.sumOf { it.kcal.toDouble() } }.average().roundToInt()
+            val diff = weAvg - wdAvg
+            val wkPart = when {
+                diff > 150 -> "Hafta sonu hafta içine göre günde +$diff kcal daha yüksek"
+                diff < -150 -> "Hafta sonu hafta içine göre günde $diff kcal daha düşük"
+                else -> "Hafta içi ve hafta sonu dengeli (±${kotlin.math.abs(diff)} kcal)"
+            }
+            "$wkPart; $protPart."
+        } else {
+            val avgK = days.map { d -> d.second.sumOf { it.kcal.toDouble() } }.average().roundToInt()
+            val kDiff = avgK - targets.kcal
+            val kPart = if (kotlin.math.abs(kDiff) < 100) "Kalori ortalaman hedefte ($avgK kcal)"
+            else "Kalori ortalaman hedeften ${if (kDiff > 0) "+$kDiff" else "$kDiff"} kcal sapıyor"
+            "$kPart; $protPart."
+        }
     }
 
     fun burnedKcal(day: Long) = workouts.filter { it.day == day }.sumOf { it.kcalBurned }
@@ -392,7 +496,15 @@ class DietStore(context: Context) {
 
     fun add(food: Food, grams: Float, meal: Meal) = addPortion(food.name, food.emoji, grams, food.kcal100, food.p100, food.c100, food.f100, meal, "db", selectedDay)
 
-    fun remove(id: Long) { entries.removeAll { it.id == id }; save() }
+    fun remove(id: Long) {
+        lastDeletedEntry = entries.firstOrNull { it.id == id }
+        entries.removeAll { it.id == id }
+        save()
+    }
+
+    fun undoRemoveEntry() {
+        lastDeletedEntry?.let { entries.add(it); lastDeletedEntry = null; save() }
+    }
 
     fun editEntry(id: Long, newMeal: Meal, newGrams: Float) {
         val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
@@ -516,13 +628,24 @@ class DietStore(context: Context) {
                         .put("kcal", f.kcal.toDouble()).put("p", f.p.toDouble()).put("c", f.c.toDouble()).put("f", f.f.toDouble()))
                 }
             }.toString())
+            .putString("customFoods", JSONArray().also { a ->
+                customFoods.forEach { f ->
+                    a.put(JSONObject().put("id", f.id).put("name", f.name).put("emoji", f.emoji).put("grams", f.servingGrams.toDouble())
+                        .put("kcal", f.kcal.toDouble()).put("p", f.p.toDouble()).put("c", f.c.toDouble()).put("f", f.f.toDouble()))
+                }
+            }.toString())
             .putString("water", JSONObject().also { o -> water.forEach { (d, n) -> o.put(d.toString(), n) } }.toString())
             .putString("weights", JSONObject().also { o -> weights.forEach { (d, w) -> o.put(d.toString(), w.toDouble()) } }.toString())
+            .putString("creatineDays", JSONObject().also { o -> creatineDays.forEach { (d, v) -> if (v) o.put(d.toString(), true) } }.toString())
+            .putString("caffeineCups", JSONObject().also { o -> caffeineCups.forEach { (d, n) -> if (n > 0) o.put(d.toString(), n) } }.toString())
             .putString("sex", profile.sex.name).putInt("age", profile.age).putInt("height", profile.heightCm)
             .putFloat("weight", profile.weightKg).putFloat("target", profile.targetKg)
             .putString("activity", profile.activity.name).putString("goalType", profile.goal.name).putFloat("rate", profile.rateKgPerWeek)
             .putBoolean("profileSet", profileSet).putInt("waterGoal", waterGoal)
             .putBoolean("eatBackExercise", eatBackExercise)
+            .putInt("exerciseCompensationPct", exerciseCompensationPct)
+            .putString("workoutTimeHint", workoutTimeHint)
+            .putString("coachMemory", coachMemory)
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
             .putString("apiKey", apiKey).putString("model", model).putInt("aiMode", aiMode)
             .putString("allergies", JSONArray(allergies.toList()).toString())
@@ -543,6 +666,104 @@ class DietStore(context: Context) {
             .putInt("motivationHour", motivationHour)
             .apply()
         NourishWidgetProvider.updateAll(appContext)
+        NourishMiniWidgetProvider.updateAll(appContext)
+    }
+
+    /** Versioned full JSON backup (does NOT include API key for safety). */
+    fun exportJson(): String {
+        val root = JSONObject()
+            .put("schemaVersion", 2)
+            .put("exportedAt", LocalDate.now().toString())
+            .put("profile", JSONObject()
+                .put("sex", profile.sex.name).put("age", profile.age).put("heightCm", profile.heightCm)
+                .put("weightKg", profile.weightKg.toDouble()).put("targetKg", profile.targetKg.toDouble())
+                .put("activity", profile.activity.name).put("goal", profile.goal.name).put("rate", profile.rateKgPerWeek.toDouble())
+                .put("profileSet", profileSet).put("waterGoal", waterGoal)
+                .put("eatBackExercise", eatBackExercise).put("exerciseCompensationPct", exerciseCompensationPct)
+                .put("workoutTimeHint", workoutTimeHint).put("coachMemory", coachMemory)
+                .put("likedFoods", likedFoods).put("dislikedFoods", dislikedFoods)
+                .put("allergies", JSONArray(allergies.toList()))
+                .put("equipment", JSONArray(equipment.toList())))
+            .put("entries", JSONArray(stringPref("entries2", "[]")))
+            .put("favorites", JSONArray(stringPref("favorites", "[]")))
+            .put("customFoods", JSONArray(stringPref("customFoods", "[]")))
+            .put("workouts", JSONArray(stringPref("workouts", "[]")))
+            .put("water", JSONObject(stringPref("water", "{}")))
+            .put("weights", JSONObject(stringPref("weights", "{}")))
+            .put("creatineDays", JSONObject(stringPref("creatineDays", "{}")))
+            .put("caffeineCups", JSONObject(stringPref("caffeineCups", "{}")))
+            .put("coachHistory", JSONArray(stringPref("coachHistory", "[]")))
+        return root.toString(2)
+    }
+
+    /** Imports a JSON backup created by exportJson(). */
+    fun importJson(raw: String): Result<String> = runCatching {
+        val root = JSONObject(raw)
+        val ver = root.optInt("schemaVersion", 1)
+        if (ver !in 1..2) error("Desteklenmeyen yedek sürümü: $ver")
+
+        root.optJSONObject("profile")?.let { p ->
+            profile = Profile(
+                sex = runCatching { Sex.valueOf(p.optString("sex", profile.sex.name)) }.getOrDefault(profile.sex),
+                age = p.optInt("age", profile.age),
+                heightCm = p.optInt("heightCm", profile.heightCm),
+                weightKg = p.optDouble("weightKg", profile.weightKg.toDouble()).toFloat(),
+                targetKg = p.optDouble("targetKg", profile.targetKg.toDouble()).toFloat(),
+                activity = runCatching { Activity.valueOf(p.optString("activity", profile.activity.name)) }.getOrDefault(profile.activity),
+                goal = runCatching { GoalType.valueOf(p.optString("goal", profile.goal.name)) }.getOrDefault(profile.goal),
+                rateKgPerWeek = p.optDouble("rate", profile.rateKgPerWeek.toDouble()).toFloat(),
+            )
+            profileSet = p.optBoolean("profileSet", true)
+            waterGoal = p.optInt("waterGoal", waterGoal)
+            eatBackExercise = p.optBoolean("eatBackExercise", eatBackExercise)
+            exerciseCompensationPct = p.optInt("exerciseCompensationPct", exerciseCompensationPct).coerceIn(25, 100)
+            workoutTimeHint = p.optString("workoutTimeHint", workoutTimeHint)
+            coachMemory = p.optString("coachMemory", coachMemory)
+            likedFoods = p.optString("likedFoods", likedFoods)
+            dislikedFoods = p.optString("dislikedFoods", dislikedFoods)
+            p.optJSONArray("allergies")?.let { a -> allergies = buildSet { for (i in 0 until a.length()) add(a.getString(i)) } }
+            p.optJSONArray("equipment")?.let { a -> equipment = buildSet { for (i in 0 until a.length()) add(a.getString(i)) } }
+        }
+
+        entries.clear(); favorites.clear(); customFoods.clear(); workouts.clear()
+        water.clear(); weights.clear(); creatineDays.clear(); caffeineCups.clear()
+
+        root.optJSONArray("entries")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).run {
+                entries += Entry(
+                    optLong("id", System.nanoTime() + i), getLong("day"),
+                    runCatching { Meal.valueOf(getString("meal")) }.getOrDefault(Meal.Snack),
+                    getString("name"), optString("emoji", "🍽️"),
+                    getDouble("grams").toFloat(), getDouble("kcal").toFloat(),
+                    getDouble("p").toFloat(), getDouble("c").toFloat(), getDouble("f").toFloat(),
+                    optString("source", "db"),
+                )
+            }
+        }
+        root.optJSONArray("favorites")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).run {
+                favorites += FavoriteFood(getString("name"), optString("emoji", "🍽️"), getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(), getDouble("f").toFloat())
+            }
+        }
+        root.optJSONArray("customFoods")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).run {
+                customFoods += CustomFood(optLong("id", System.nanoTime() + i), getString("name"), optString("emoji", "🍽️"), getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(), getDouble("f").toFloat())
+            }
+        }
+        root.optJSONArray("workouts")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).run {
+                val kcal = optInt("kcal", 0)
+                workouts += WorkoutLog(optLong("id", System.nanoTime() + i), getLong("day"), getString("name"), optInt("minutes", 30), optString("setsReps", ""), kcal, optString("emoji", "💪"), optInt("grossKcal", kcal), optDouble("met", 0.0).toFloat(), optDouble("volumeKg", 0.0).toFloat())
+            }
+        }
+        root.optJSONObject("water")?.let { o -> o.keys().forEach { water[it.toLong()] = o.getInt(it) } }
+        root.optJSONObject("weights")?.let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }
+        root.optJSONObject("creatineDays")?.let { o -> o.keys().forEach { creatineDays[it.toLong()] = o.getBoolean(it) } }
+        root.optJSONObject("caffeineCups")?.let { o -> o.keys().forEach { caffeineCups[it.toLong()] = o.getInt(it) } }
+        root.optJSONArray("coachHistory")?.let { a -> prefs.edit().putString("coachHistory", a.toString()).apply() }
+
+        save()
+        "Yedek yüklendi: ${entries.size} öğün, ${workouts.size} antrenman, ${customFoods.size} özel yemek."
     }
 
     private fun intPref(key: String, default: Int) = runCatching { prefs.getInt(key, default) }.getOrDefault(default)
@@ -571,6 +792,9 @@ class DietStore(context: Context) {
         profileSet = boolPref("profileSet", false)
         waterGoal = intPref("waterGoal", 8)
         eatBackExercise = boolPref("eatBackExercise", false)
+        exerciseCompensationPct = intPref("exerciseCompensationPct", 75).coerceIn(25, 100)
+        workoutTimeHint = stringPref("workoutTimeHint", "Esnek")
+        coachMemory = stringPref("coachMemory", "")
         allergies = stringSetPref("allergies", emptySet())
         likedFoods = stringPref("likedFoods", "")
         dislikedFoods = stringPref("dislikedFoods", "")
@@ -611,10 +835,27 @@ class DietStore(context: Context) {
             }
         }
         runCatching {
+            JSONArray(stringPref("customFoods", "[]")).let { a ->
+                for (i in 0 until a.length()) a.getJSONObject(i).run {
+                    customFoods += CustomFood(
+                        optLong("id", System.nanoTime() + i), getString("name"), optString("emoji", "🍽️"),
+                        getDouble("grams").toFloat(), getDouble("kcal").toFloat(),
+                        getDouble("p").toFloat(), getDouble("c").toFloat(), getDouble("f").toFloat(),
+                    )
+                }
+            }
+        }
+        runCatching {
             JSONObject(stringPref("water", "{}")).let { o -> o.keys().forEach { water[it.toLong()] = o.getInt(it) } }
         }
         runCatching {
             JSONObject(stringPref("weights", "{}")).let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }
+        }
+        runCatching {
+            JSONObject(stringPref("creatineDays", "{}")).let { o -> o.keys().forEach { creatineDays[it.toLong()] = o.getBoolean(it) } }
+        }
+        runCatching {
+            JSONObject(stringPref("caffeineCups", "{}")).let { o -> o.keys().forEach { caffeineCups[it.toLong()] = o.getInt(it) } }
         }
         runCatching {
             JSONArray(stringPref("workouts", "[]")).let { a ->

@@ -166,6 +166,42 @@ fun GlassScope.WorkoutScreen(
                 }
             }
 
+            item("templates_header") {
+                Text(
+                    "Hazır kısa rutinler",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp),
+                )
+            }
+
+            item("templates") {
+                val routines = listOf(
+                    Triple("🏋️ Dambıl Üst Vücut", "35 dk · 4×10", "strength_db"),
+                    Triple("〰️ Direnç Bandı Full", "30 dk · 3×12", "bands"),
+                    Triple("🔥 Core & HIIT", "20 dk · Devre", "hiit"),
+                    Triple("🧘 Esneme & Mobilite", "20 dk · Rahatlama", "stretching"),
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    routines.forEach { (title, sub, exId) ->
+                        val ex = ExerciseCatalog.firstOrNull { it.id == exId }
+                        Surface(
+                            onClick = { onLogWorkout(ex) },
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+                            }
+                        }
+                    }
+                }
+            }
+
             item("quick_header") {
                 Text(
                     "Ekipmanlarına uygun öneriler",
@@ -177,6 +213,7 @@ fun GlassScope.WorkoutScreen(
 
             items(recommended, key = { "rec-${it.id}" }) { ex ->
                 val est = WorkoutCalc.estimate(ex, store.profile.weightKg, ex.defaultMinutes, WorkoutIntensity.Moderate)
+                val pr = store.exerciseStats(ex.name)
                 Surface(
                     Modifier.padding(horizontal = 16.dp).fillMaxWidth().clickable { onLogWorkout(ex) },
                     shape = RoundedCornerShape(28.dp),
@@ -195,6 +232,14 @@ fun GlassScope.WorkoutScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (pr != null) {
+                                val prText = buildList {
+                                    if (pr.bestVolumeKg > 0f) add("PR: ${pr.bestVolumeKg.roundToInt()} kg hacim")
+                                    if (pr.lastSetsReps.isNotBlank()) add("Son: ${pr.lastSetsReps}")
+                                    add("${pr.sessionCount}×")
+                                }.joinToString(" · ")
+                                Text(prText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${est.netKcal.roundToInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

@@ -22,8 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -31,9 +36,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,13 +51,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassRadialMenuState
 import dev.supergooey.materialglass.components.glassRadialMenuSource
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     store: DietStore,
@@ -70,6 +82,7 @@ fun TodayScreen(
     val streak = store.streak()
     val tr = Locale.forLanguageTag("tr-TR")
     val activeDate = LocalDate.ofEpochDay(activeDay)
+    var showCalendar by remember { mutableStateOf(false) }
 
     val title = when {
         isToday -> when (LocalTime.now().hour) { in 4..11 -> "Günaydın"; in 12..17 -> "Tünaydın"; else -> "İyi akşamlar" }
@@ -88,6 +101,7 @@ fun TodayScreen(
                     today = store.today,
                     selectedDay = activeDay,
                     onSelect = { store.selectedDay = it },
+                    onOpenCalendar = { showCalendar = true },
                 )
             }
             if (!store.profileSet) item("setup") { SetupCard(onSetup) }
@@ -103,7 +117,8 @@ fun TodayScreen(
                                     InfoBadge("🔥 $streak gün seri", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
                                 }
                                 if (burned > 0) {
-                                    val sportText = if (store.eatBackExercise) "💪 +$burned kcal spor (dahil)" else "💪 -$burned kcal spor"
+                                    val bonus = (burned * store.exerciseCompensationPct / 100f).roundToInt()
+                                    val sportText = if (store.eatBackExercise) "💪 +$bonus kcal (%${store.exerciseCompensationPct} spor)" else "💪 -$burned kcal spor"
                                     InfoBadge(sportText, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                                 }
                             }
@@ -126,6 +141,7 @@ fun TodayScreen(
                 }
             }
             item("water") { WaterCard(store, activeDay, Modifier.staggeredEntrance(1)) }
+            item("routine") { RoutineCard(store, activeDay) }
 
             for (meal in Meal.entries) {
                 val mealEntries = entries.filter { it.meal == meal }
@@ -200,6 +216,25 @@ fun TodayScreen(
             }
         }
     }
+
+    if (showCalendar) {
+        val initialMillis = LocalDate.ofEpochDay(activeDay).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showCalendar = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { ms ->
+                        store.selectedDay = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                    }
+                    showCalendar = false
+                }) { Text("Seç") }
+            },
+            dismissButton = { TextButton(onClick = { showCalendar = false }) { Text("İptal") } },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
 }
 
 @Composable
@@ -207,6 +242,7 @@ private fun DayStrip(
     today: Long,
     selectedDay: Long,
     onSelect: (Long) -> Unit,
+    onOpenCalendar: () -> Unit,
 ) {
     val tr = Locale.forLanguageTag("tr-TR")
     val haptics = rememberNourishHaptics()
@@ -218,6 +254,9 @@ private fun DayStrip(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            FilledTonalIconButton(onClick = onOpenCalendar, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.CalendarMonth, "Tarih seç", modifier = Modifier.size(20.dp))
+            }
             days.forEach { d ->
                 val date = LocalDate.ofEpochDay(d)
                 val selected = d == selectedDay
@@ -261,6 +300,61 @@ private fun DayStrip(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutineCard(store: DietStore, day: Long) {
+    val haptics = rememberNourishHaptics()
+    val hasCreatine = store.hasCreatine(day)
+    val cups = store.caffeine(day)
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            onClick = { haptics.tick(); store.toggleCreatine(day) },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(24.dp),
+            color = if (hasCreatine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (hasCreatine) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                else Text("💊", style = MaterialTheme.typography.titleSmall)
+                Column {
+                    Text("Kreatin", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(if (hasCreatine) "Alındı" else "Dokun", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Surface(
+            modifier = Modifier.weight(1.15f),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text("☕ Kafein", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text("$cups fincan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row {
+                    FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(-1, day) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Remove, "Kafein azalt", modifier = Modifier.size(16.dp))
+                    }
+                    FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(1, day) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Add, "Kafein artır", modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }

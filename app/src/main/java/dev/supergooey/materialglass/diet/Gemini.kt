@@ -446,8 +446,10 @@ fun coachContext(store: DietStore): String {
     if (store.likedFoods.isNotBlank()) sb.appendLine("- LIKED FOODS / CUISINE: ${store.likedFoods.trim()}")
     if (store.dislikedFoods.isNotBlank()) sb.appendLine("- DISLIKED FOODS (AVOID): ${store.dislikedFoods.trim()}")
     if (store.equipment.isNotEmpty()) sb.appendLine("- AVAILABLE SPORTS EQUIPMENT: ${store.equipment.joinToString(", ")}")
+    sb.appendLine("- TYPICAL WORKOUT TIME (for pre/post-workout carb & protein timing): ${store.workoutTimeHint}")
+    if (store.coachMemory.isNotBlank()) sb.appendLine("- USER PERMANENT NOTES / INGREDIENT SWAPS (ALWAYS REMEMBER): ${store.coachMemory.trim()}")
     sb.appendLine("TODAY (${LocalDate.now()}): eaten $eaten kcal, protein $pr g, carbs $ca g, fat $fa g, workout burned ${store.burnedKcal(store.today)} kcal")
-    sb.appendLine("- REMAINING: ${t.kcal - eaten} kcal, protein ${t.protein - pr} g, carbs ${t.carbs - ca} g, fat ${t.fat - fa} g. Water ${store.glasses()}/${store.waterGoal} glasses.")
+    sb.appendLine("- REMAINING: ${store.effectiveTargetKcal(store.today) - eaten} kcal, protein ${t.protein - pr} g, carbs ${t.carbs - ca} g, fat ${t.fat - fa} g. Water ${store.glasses()}/${store.waterGoal} glasses. Creatine: ${if (store.hasCreatine(store.today)) "taken" else "not yet"}. Caffeine: ${store.caffeine(store.today)} cups.")
     for (meal in Meal.entries) {
         val m = today.filter { it.meal == meal }
         if (m.isNotEmpty()) sb.appendLine("- ${meal.label}: " + m.joinToString("; ") { "${it.name} ${it.grams.toInt()} g = ${it.kcal.toInt()} kcal" })
