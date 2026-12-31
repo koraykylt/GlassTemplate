@@ -1,12 +1,14 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package dev.supergooey.materialglass.diet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,17 +16,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,33 +45,73 @@ import dev.supergooey.materialglass.components.glassRadialMenuSource
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Unit) {
-    val entries = store.forDay(store.today)
-    // Sum exact floats, round once: rounding each line first drifts by a few kcal.
+fun TodayScreen(
+    store: DietStore,
+    menu: GlassRadialMenuState,
+    onSetup: () -> Unit,
+    onQuickAddMeal: (Meal) -> Unit,
+    onEditEntry: (Entry) -> Unit,
+) {
+    val activeDay = store.selectedDay
+    val isToday = activeDay == store.today
+    val entries = store.forDay(activeDay)
     val eaten = entries.sumOf { it.kcal.toDouble() }.roundToInt()
     val protein = entries.sumOf { it.p.toDouble() }.roundToInt()
     val carbs = entries.sumOf { it.c.toDouble() }.roundToInt()
     val fat = entries.sumOf { it.f.toDouble() }.roundToInt()
     val t = store.targets
-    val greeting = when (LocalTime.now().hour) { in 4..11 -> "Günaydın"; in 12..17 -> "Tünaydın"; else -> "İyi akşamlar" }
+    val goalKcal = store.effectiveTargetKcal(activeDay)
+    val burned = store.burnedKcal(activeDay)
+    val streak = store.streak()
+    val tr = Locale.forLanguageTag("tr-TR")
+    val activeDate = LocalDate.ofEpochDay(activeDay)
+
+    val title = when {
+        isToday -> when (LocalTime.now().hour) { in 4..11 -> "Günaydın"; in 12..17 -> "Tünaydın"; else -> "İyi akşamlar" }
+        activeDay == store.today - 1 -> "Dün"
+        else -> activeDate.format(DateTimeFormatter.ofPattern("d MMMM", tr))
+    }
+    val subtitle = activeDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", tr))
 
     CollapsingScreen(
-        title = greeting,
-        subtitle = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("tr-TR"))),
+        title = title,
+        subtitle = subtitle,
     ) { listState, padding ->
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item("daystrip") {
+                DayStrip(
+                    today = store.today,
+                    selectedDay = activeDay,
+                    onSelect = { store.selectedDay = it },
+                )
+            }
             if (!store.profileSet) item("setup") { SetupCard(onSetup) }
             item("summary") {
                 Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        CalorieRing(eaten, t.kcal)
+                    Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (streak > 0 || burned > 0) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (streak > 0) {
+                                    InfoBadge("🔥 $streak gün seri", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                                }
+                                if (burned > 0) {
+                                    val sportText = if (store.eatBackExercise) "💪 +$burned kcal spor (dahil)" else "💪 -$burned kcal spor"
+                                    InfoBadge(sportText, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                            }
+                        }
+                        CalorieRing(eaten, goalKcal)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             Stat("Alınan", eaten)
-                            Stat("Hedef", t.kcal)
+                            Stat("Hedef", goalKcal)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("${entries.map { it.meal }.distinct().size}/4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                                 Text("Öğün", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -79,36 +125,158 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
                     }
                 }
             }
-            item("water") { WaterCard(store, Modifier.staggeredEntrance(1)) }
+            item("water") { WaterCard(store, activeDay, Modifier.staggeredEntrance(1)) }
 
             for (meal in Meal.entries) {
                 val mealEntries = entries.filter { it.meal == meal }
+                val hasYesterday = store.hasYesterdayMeal(meal, activeDay)
                 item("h-$meal") {
-                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text("${meal.emoji}  ${meal.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Text("${mealEntries.sumOf { it.kcal.toDouble() }.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FilledTonalIconButton(
+                            onClick = { onQuickAddMeal(meal) },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, "${meal.label} ekle", modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
                 if (mealEntries.isEmpty()) {
                     item("e-$meal") {
-                        Text("Henüz kayıt yok", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                        Surface(
+                            Modifier
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable { onQuickAddMeal(meal) },
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "+ ${meal.label} ekle",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (hasYesterday) {
+                                    TextButton(onClick = { store.repeatYesterdayMeal(meal, activeDay) }) {
+                                        Icon(Icons.Rounded.Replay, null, modifier = Modifier.size(16.dp))
+                                        Text("  Dünkünü tekrarla", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 items(mealEntries, key = { it.id }) { entry ->
                     EntryRow(
                         entry,
-                        Modifier.animateItem().padding(horizontal = 16.dp).glassRadialMenuSource(menu, key = entry.id)
+                        Modifier
+                            .animateItem()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .clickable { onEditEntry(entry) }
+                            .glassRadialMenuSource(menu, key = entry.id)
                             .graphicsLayer { alpha = if (menu.sourceKey == entry.id) 0f else 1f },
                     )
                 }
             }
             item("hint") {
                 Text(
-                    "Hızlı işlemler için bir yemeğe basılı tut", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp).fillMaxWidth(),
+                    "Düzenlemek için dokun · Hızlı menü için basılı tut",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp).fillMaxWidth(),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DayStrip(
+    today: Long,
+    selectedDay: Long,
+    onSelect: (Long) -> Unit,
+) {
+    val tr = Locale.forLanguageTag("tr-TR")
+    val haptics = rememberNourishHaptics()
+    val days = (today - 6..today).toList()
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            days.forEach { d ->
+                val date = LocalDate.ofEpochDay(d)
+                val selected = d == selectedDay
+                val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow
+                val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                Surface(
+                    onClick = { haptics.tick(); onSelect(d) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = bg,
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            date.dayOfWeek.getDisplayName(TextStyle.SHORT, tr).take(3),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fg.copy(alpha = if (selected) 0.9f else 0.7f),
+                        )
+                        Text(
+                            "${date.dayOfMonth}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = fg,
+                        )
+                    }
+                }
+            }
+        }
+        if (selectedDay != today) {
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                Surface(
+                    onClick = { haptics.tick(); onSelect(today) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        "Bugüne dön",
+                        Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoBadge(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
+    Surface(shape = CircleShape, color = bg) {
+        Text(
+            text,
+            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+        )
     }
 }
 
@@ -139,8 +307,8 @@ private fun Stat(label: String, value: Int) {
 }
 
 @Composable
-private fun WaterCard(store: DietStore, modifier: Modifier = Modifier) {
-    val n = store.glasses()
+private fun WaterCard(store: DietStore, day: Long, modifier: Modifier = Modifier) {
+    val n = store.glasses(day)
     val haptics = rememberNourishHaptics()
     Surface(modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,8 +332,8 @@ private fun WaterCard(store: DietStore, modifier: Modifier = Modifier) {
                 }
                 Text("$n / ${store.waterGoal} bardak", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1) }) { Icon(Icons.Rounded.Remove, "Bir bardak çıkar") }
-            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1) }) { Icon(Icons.Rounded.Add, "Bir bardak ekle") }
+            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1, day) }) { Icon(Icons.Rounded.Remove, "Bir bardak çıkar") }
+            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1, day) }) { Icon(Icons.Rounded.Add, "Bir bardak ekle") }
         }
     }
 }

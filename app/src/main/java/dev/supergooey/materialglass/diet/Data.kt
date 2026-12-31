@@ -261,6 +261,16 @@ fun foodAllergenWarnings(food: Food, restrictions: Set<String>): List<String> {
     return hits.distinct()
 }
 
+data class FavoriteFood(
+    val name: String,
+    val emoji: String,
+    val grams: Float,
+    val kcal: Float,
+    val p: Float,
+    val c: Float,
+    val f: Float,
+)
+
 /** Diary, profile and settings: in memory, saved to SharedPreferences on every change. */
 class DietStore(context: Context) {
     private val appContext = context.applicationContext
@@ -268,11 +278,16 @@ class DietStore(context: Context) {
 
     val entries = mutableStateListOf<Entry>()
     val workouts = mutableStateListOf<WorkoutLog>()
+    val favorites = mutableStateListOf<FavoriteFood>()
     val water = mutableStateMapOf<Long, Int>()
     val weights = mutableStateMapOf<Long, Float>()
     var profile by mutableStateOf(Profile())
     var profileSet by mutableStateOf(false)
     var waterGoal by mutableIntStateOf(8)
+    var eatBackExercise by mutableStateOf(false)
+
+    /** Currently viewed day on the Today tab (defaults to today). */
+    var selectedDay by mutableStateOf(LocalDate.now().toEpochDay())
 
     /** Food allergies, intolerances & diet style. */
     var allergies by mutableStateOf(setOf<String>())
@@ -299,6 +314,9 @@ class DietStore(context: Context) {
 
     val targets: Targets get() = Nutrition.targets(profile)
     val today: Long get() = LocalDate.now().toEpochDay()
+
+    fun effectiveTargetKcal(day: Long = selectedDay): Int =
+        targets.kcal + if (eatBackExercise) burnedKcal(day) else 0
 
     init {
         val raw = prefs.getString("entries2", null)
@@ -353,20 +371,44 @@ class DietStore(context: Context) {
         save()
     }
 
-    fun addPortion(name: String, emoji: String, grams: Float, kcal100: Float, p100: Float, c100: Float, f100: Float, meal: Meal, source: String) {
+    fun addPortion(
+        name: String, emoji: String, grams: Float,
+        kcal100: Float, p100: Float, c100: Float, f100: Float,
+        meal: Meal, source: String, day: Long = selectedDay,
+    ) {
         val k = grams / 100f
-        entries += Entry(System.nanoTime(), today, meal, name, emoji, grams, kcal100 * k, p100 * k, c100 * k, f100 * k, source)
+        entries += Entry(System.nanoTime(), day, meal, name, emoji, grams, kcal100 * k, p100 * k, c100 * k, f100 * k, source)
         save()
     }
 
-    fun addExact(name: String, emoji: String, grams: Float, kcal: Float, p: Float, c: Float, f: Float, meal: Meal, source: String = "db") {
-        entries += Entry(System.nanoTime(), today, meal, name, emoji, grams, kcal, p, c, f, source)
+    fun addExact(
+        name: String, emoji: String, grams: Float,
+        kcal: Float, p: Float, c: Float, f: Float,
+        meal: Meal, source: String = "db", day: Long = selectedDay,
+    ) {
+        entries += Entry(System.nanoTime(), day, meal, name, emoji, grams, kcal, p, c, f, source)
         save()
     }
 
-    fun add(food: Food, grams: Float, meal: Meal) = addPortion(food.name, food.emoji, grams, food.kcal100, food.p100, food.c100, food.f100, meal, "db")
+    fun add(food: Food, grams: Float, meal: Meal) = addPortion(food.name, food.emoji, grams, food.kcal100, food.p100, food.c100, food.f100, meal, "db", selectedDay)
 
     fun remove(id: Long) { entries.removeAll { it.id == id }; save() }
+
+    fun editEntry(id: Long, newMeal: Meal, newGrams: Float) {
+        val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
+        val e = entries[i]
+        val safeG = newGrams.coerceAtLeast(1f)
+        val scale = safeG / e.grams.coerceAtLeast(1f)
+        entries[i] = e.copy(
+            meal = newMeal,
+            grams = safeG,
+            kcal = e.kcal * scale,
+            p = e.p * scale,
+            c = e.c * scale,
+            f = e.f * scale,
+        )
+        save()
+    }
 
     fun duplicate(id: Long) {
         val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
@@ -379,8 +421,74 @@ class DietStore(context: Context) {
         entries[i] = e.copy(grams = e.grams * 2, kcal = e.kcal * 2, p = e.p * 2, c = e.c * 2, f = e.f * 2); save()
     }
 
-    fun glasses(day: Long = today) = water[day] ?: 0
-    fun addWater(delta: Int) { water[today] = (glasses() + delta).coerceIn(0, 20); save() }
+    fun isFavorite(name: String): Boolean = favorites.any { it.name.equals(name, ignoreCase = true) }
+
+    fun toggleFavorite(e: Entry) {
+        val existing = favorites.indexOfFirst { it.name.equals(e.name, ignoreCase = true) }
+        if (existing >= 0) favorites.removeAt(existing)
+        else favorites.add(0, FavoriteFood(e.name, e.emoji, e.grams, e.kcal, e.p, e.c, e.f))
+        save()
+    }
+
+    fun recentFoods(limit: Int = 8): List<FavoriteFood> {
+        val seen = HashSet<String>()
+        val out = mutableListOf<FavoriteFood>()
+        for (e in entries.asReversed()) {
+            val k = e.name.lowercase()
+            if (seen.add(k)) {
+                out += FavoriteFood(e.name, e.emoji, e.grams, e.kcal, e.p, e.c, e.f)
+                if (out.size >= limit) break
+            }
+        }
+        return out
+    }
+
+    fun hasYesterdayMeal(meal: Meal, targetDay: Long = selectedDay): Boolean =
+        entries.any { it.day == targetDay - 1 && it.meal == meal }
+
+    fun repeatYesterdayMeal(meal: Meal, targetDay: Long = selectedDay): Int {
+        val prev = entries.filter { it.day == targetDay - 1 && it.meal == meal }
+        if (prev.isEmpty()) return 0
+        prev.forEach { e ->
+            entries += e.copy(id = System.nanoTime() + entries.size, day = targetDay)
+        }
+        save()
+        return prev.size
+    }
+
+    /** Consecutive days with at least one logged entry, ending today (or yesterday if today is still empty). */
+    fun streak(): Int {
+        val daysWithData = entries.map { it.day }.toSet()
+        if (daysWithData.isEmpty()) return 0
+        var d = if (today in daysWithData) today else if ((today - 1) in daysWithData) today - 1 else return 0
+        var count = 0
+        while (d in daysWithData) { count++; d-- }
+        return count
+    }
+
+    fun loadCoachMessages(): List<ChatMsg> = runCatching {
+        val raw = stringPref("coachHistory", "[]")
+        val a = JSONArray(raw)
+        buildList {
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                add(ChatMsg(o.optBoolean("u"), o.optString("t"), o.optBoolean("e"), o.optString("s").takeIf { it.isNotBlank() }))
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveCoachMessages(msgs: List<ChatMsg>) {
+        runCatching {
+            val a = JSONArray()
+            msgs.takeLast(40).forEach { m ->
+                a.put(JSONObject().put("u", m.fromUser).put("t", m.text).put("e", m.error).put("s", m.source ?: ""))
+            }
+            prefs.edit().putString("coachHistory", a.toString()).apply()
+        }
+    }
+
+    fun glasses(day: Long = selectedDay) = water[day] ?: 0
+    fun addWater(delta: Int, day: Long = selectedDay) { water[day] = (glasses(day) + delta).coerceIn(0, 20); save() }
 
     fun logWeight(kg: Float) {
         weights[today] = kg
@@ -402,12 +510,19 @@ class DietStore(context: Context) {
                         .put("p", e.p.toDouble()).put("c", e.c.toDouble()).put("f", e.f.toDouble()).put("source", e.source))
                 }
             }.toString())
+            .putString("favorites", JSONArray().also { a ->
+                favorites.forEach { f ->
+                    a.put(JSONObject().put("name", f.name).put("emoji", f.emoji).put("grams", f.grams.toDouble())
+                        .put("kcal", f.kcal.toDouble()).put("p", f.p.toDouble()).put("c", f.c.toDouble()).put("f", f.f.toDouble()))
+                }
+            }.toString())
             .putString("water", JSONObject().also { o -> water.forEach { (d, n) -> o.put(d.toString(), n) } }.toString())
             .putString("weights", JSONObject().also { o -> weights.forEach { (d, w) -> o.put(d.toString(), w.toDouble()) } }.toString())
             .putString("sex", profile.sex.name).putInt("age", profile.age).putInt("height", profile.heightCm)
             .putFloat("weight", profile.weightKg).putFloat("target", profile.targetKg)
             .putString("activity", profile.activity.name).putString("goalType", profile.goal.name).putFloat("rate", profile.rateKgPerWeek)
             .putBoolean("profileSet", profileSet).putInt("waterGoal", waterGoal)
+            .putBoolean("eatBackExercise", eatBackExercise)
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
             .putString("apiKey", apiKey).putString("model", model).putInt("aiMode", aiMode)
             .putString("allergies", JSONArray(allergies.toList()).toString())
@@ -455,6 +570,7 @@ class DietStore(context: Context) {
         )
         profileSet = boolPref("profileSet", false)
         waterGoal = intPref("waterGoal", 8)
+        eatBackExercise = boolPref("eatBackExercise", false)
         allergies = stringSetPref("allergies", emptySet())
         likedFoods = stringPref("likedFoods", "")
         dislikedFoods = stringPref("dislikedFoods", "")
@@ -479,6 +595,17 @@ class DietStore(context: Context) {
                         getLong("id"), getLong("day"), Meal.valueOf(getString("meal")), getString("name"), getString("emoji"),
                         getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(),
                         getDouble("f").toFloat(), optString("source", "db"),
+                    )
+                }
+            }
+        }
+        runCatching {
+            JSONArray(stringPref("favorites", "[]")).let { a ->
+                for (i in 0 until a.length()) a.getJSONObject(i).run {
+                    favorites += FavoriteFood(
+                        getString("name"), getString("emoji"),
+                        getDouble("grams").toFloat(), getDouble("kcal").toFloat(),
+                        getDouble("p").toFloat(), getDouble("c").toFloat(), getDouble("f").toFloat(),
                     )
                 }
             }

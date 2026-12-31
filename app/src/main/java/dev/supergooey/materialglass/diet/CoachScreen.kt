@@ -86,19 +86,33 @@ import kotlin.math.sin
 
 data class ChatMsg(val fromUser: Boolean, val text: String, val error: Boolean = false, val source: String? = null)
 
-/** The coach conversation, kept above the tabs so it survives switching away. */
+/** The coach conversation, kept above the tabs and persisted so it survives restarts. */
 class CoachState {
     val messages = mutableStateListOf<ChatMsg>()
     var loading by mutableStateOf(false)
     private var previousId: String? = null
+    private var loaded = false
 
-    fun reset() { messages.clear(); previousId = null }
+    fun loadIfNeeded(store: DietStore) {
+        if (loaded) return
+        loaded = true
+        val saved = store.loadCoachMessages()
+        if (saved.isNotEmpty()) messages.addAll(saved)
+    }
+
+    fun reset(store: DietStore? = null) {
+        messages.clear()
+        previousId = null
+        store?.saveCoachMessages(emptyList())
+    }
 
     fun send(text: String, store: DietStore, scope: CoroutineScope) {
         val question = text.trim()
         if (loading || question.isEmpty()) return
+        loadIfNeeded(store)
         val history = messages.toList()
         messages += ChatMsg(true, question)
+        store.saveCoachMessages(messages)
         loading = true
         scope.launch {
             try {
@@ -142,6 +156,7 @@ class CoachState {
                 messages += ChatMsg(false, detail, error = true)
             } finally {
                 loading = false
+                store.saveCoachMessages(messages)
             }
         }
     }
@@ -159,6 +174,7 @@ private val Suggestions = listOf(
 @Composable
 fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () -> Unit) {
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { coach.loadIfNeeded(store) }
 
     CollapsingScreen(title = "Koç", subtitle = "Gemini'den senin sayılarına göre öneriler", bottomClearance = 210.dp) { listState, padding ->
         Box(Modifier.fillMaxSize()) {
@@ -195,7 +211,7 @@ fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () 
                     Box(Modifier.animateItem()) { NeuralThinkingCard(isNano = store.aiMode == 1) }
                 }
                 if (coach.messages.isNotEmpty() && !coach.loading) item("reset") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ coach.reset() }) { Text("Yeni sohbet") } }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ coach.reset(store) }) { Text("Yeni sohbet") } }
                 }
             }
         }

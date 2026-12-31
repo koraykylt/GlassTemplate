@@ -76,10 +76,10 @@ private fun portionLabel(food: Food): String {
  * rows never bleed through the floating glass controls.
  */
 @Composable
-fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
+fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit, initialMeal: Meal = Meal.forNow()) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Food?>(null) }
-    var meal by remember { mutableStateOf(Meal.forNow()) }
+    var meal by remember(initialMeal) { mutableStateOf(initialMeal) }
     var grams by remember { mutableFloatStateOf(100f) }
     var count by remember { mutableFloatStateOf(1f) }
     var portionOpen by remember { mutableStateOf(false) }
@@ -109,6 +109,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
             it.name.contains(query, ignoreCase = true) ||
             it.aliases.contains(query, ignoreCase = true)
     }
+    val recents = remember(store.entries.size) { store.recentFoods(8) }
 
     val surfaceColor = MaterialTheme.colorScheme.surface
     val activeFood = selected
@@ -146,6 +147,22 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 136.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (query.isBlank() && store.favorites.isNotEmpty()) {
+                        item("favs") {
+                            QuickRowSection("⭐ Favoriler", store.favorites) { fav ->
+                                store.addExact(fav.name, fav.emoji, fav.grams, fav.kcal, fav.p, fav.c, fav.f, meal, "db")
+                                toast = "${fav.name} → ${meal.label} eklendi"
+                            }
+                        }
+                    }
+                    if (query.isBlank() && recents.isNotEmpty()) {
+                        item("recents") {
+                            QuickRowSection("🕒 Son eklenenler", recents) { rec ->
+                                store.addExact(rec.name, rec.emoji, rec.grams, rec.kcal, rec.p, rec.c, rec.f, meal, "db")
+                                toast = "${rec.name} → ${meal.label} eklendi"
+                            }
+                        }
+                    }
                     items(foods, key = { it.name }) { food ->
                         val refGrams = food.unitGrams * food.defaultCount
                         val warnings = foodAllergenWarnings(food, store.allergies)
@@ -469,6 +486,41 @@ private fun MacroPill(label: String, value: String, modifier: Modifier = Modifie
         ) {
             Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun QuickRowSection(
+    title: String,
+    items: List<FavoriteFood>,
+    onPick: (FavoriteFood) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items.forEach { item ->
+                Surface(
+                    onClick = { onPick(item) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(item.emoji, style = MaterialTheme.typography.titleMedium)
+                        Column {
+                            Text(item.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("${item.grams.roundToInt()} g · ${item.kcal.roundToInt()} kcal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+                        }
+                    }
+                }
+            }
         }
     }
 }

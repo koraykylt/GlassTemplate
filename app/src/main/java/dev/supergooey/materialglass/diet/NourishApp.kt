@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Mic
@@ -43,11 +44,17 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicLightColorScheme
@@ -56,6 +63,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +74,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -93,7 +102,7 @@ private enum class Tab(val label: String) {
 
 private sealed interface Overlay {
     data object None : Overlay
-    data object Add : Overlay
+    data class Add(val meal: Meal = Meal.forNow()) : Overlay
     data object VoiceLog : Overlay
     data object MealIdeas : Overlay
     data object Barcode : Overlay
@@ -145,6 +154,7 @@ fun NourishApp(store: DietStore) {
             val menu = remember { GlassRadialMenuState() }
             val coach = remember { CoachState() }
             var coachDraft by remember { mutableStateOf("") }
+            var editingEntry by remember { mutableStateOf<Entry?>(null) }
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
 
@@ -179,7 +189,13 @@ fun NourishApp(store: DietStore) {
                     label = "tabTransition",
                 ) { currentTab ->
                     when (currentTab) {
-                        Tab.Today -> TodayScreen(store, menu, onSetup = { tab = Tab.Goals })
+                        Tab.Today -> TodayScreen(
+                            store = store,
+                            menu = menu,
+                            onSetup = { tab = Tab.Goals },
+                            onQuickAddMeal = { meal -> overlay = Overlay.Add(meal) },
+                            onEditEntry = { entry -> editingEntry = entry },
+                        )
                         Tab.Workout -> WorkoutScreen(store, onLogWorkout = { ex -> overlay = Overlay.LogWorkout(ex) })
                         Tab.Insights -> InsightsScreen(store)
                         Tab.Coach -> CoachScreen(store, coach, onOpenGoals = { tab = Tab.Goals })
@@ -190,9 +206,15 @@ fun NourishApp(store: DietStore) {
                 GlassRadialMenu(
                     state = menu,
                     items = listOf(
-                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Delete), "Sil") { (menu.sourceKey as? Long)?.let(store::remove) },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Edit), "Düzenle") {
+                            (menu.sourceKey as? Long)?.let { id -> editingEntry = store.entries.firstOrNull { it.id == id } }
+                        },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Star), "Favori") {
+                            (menu.sourceKey as? Long)?.let { id -> store.entries.firstOrNull { it.id == id }?.let(store::toggleFavorite) }
+                        },
                         GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.ContentCopy), "Çoğalt") { (menu.sourceKey as? Long)?.let(store::duplicate) },
-                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Layers), "İki katına çıkar") { (menu.sourceKey as? Long)?.let(store::doublePortion) },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Layers), "2× porsiyon") { (menu.sourceKey as? Long)?.let(store::doublePortion) },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Delete), "Sil") { (menu.sourceKey as? Long)?.let(store::remove) },
                     ),
                 ) { key -> store.entries.firstOrNull { it.id == key }?.let { EntryRow(it) } }
 
@@ -241,11 +263,11 @@ fun NourishApp(store: DietStore) {
                                     { scanWith { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
                                     { Text("Galeriden seç") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
                                 )
-                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add }, { Text("Yemek ara") }, { Icon(Icons.Rounded.Search, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add() }, { Text("Yemek ara") }, { Icon(Icons.Rounded.Search, null) })
                             }
                         }
                     }
-                    Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None })
+                    is Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None }, initialMeal = o.meal)
                     Overlay.VoiceLog -> VoiceLogScreen(store, onClose = { overlay = Overlay.None }, onOpenGoals = { overlay = Overlay.None; tab = Tab.Goals })
                     Overlay.MealIdeas -> MealIdeasScreen(store, onClose = { overlay = Overlay.None }, onOpenGoals = { overlay = Overlay.None; tab = Tab.Goals })
                     Overlay.Barcode -> BarcodeScreen(store, onClose = { overlay = Overlay.None })
@@ -255,6 +277,66 @@ fun NourishApp(store: DietStore) {
                         onRetake = { overlay = Overlay.None; scanWith { camera.launch(photoUri) } },
                     )
                 }
+            }
+
+            editingEntry?.let { entry ->
+                var editMeal by remember(entry.id) { mutableStateOf(entry.meal) }
+                var editGrams by remember(entry.id) { mutableFloatStateOf(entry.grams.coerceAtLeast(5f)) }
+                val scale = editGrams / entry.grams.coerceAtLeast(1f)
+                val maxG = (entry.grams * 3f).coerceIn(150f, 1000f)
+                val isFav = store.isFavorite(entry.name)
+                AlertDialog(
+                    onDismissRequest = { editingEntry = null },
+                    title = { Text("${entry.emoji} ${entry.name}", maxLines = 2) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "${editGrams.roundToInt()} g · ${(entry.kcal * scale).roundToInt()} kcal  (P ${(entry.p * scale).roundToInt()}g · K ${(entry.c * scale).roundToInt()}g · Y ${(entry.f * scale).roundToInt()}g)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Slider(
+                                value = editGrams.coerceIn(5f, maxG),
+                                onValueChange = { editGrams = it },
+                                valueRange = 5f..maxG,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Meal.entries.forEach { m ->
+                                    TextButton(
+                                        onClick = { editMeal = m },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            m.label,
+                                            fontWeight = if (editMeal == m) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (editMeal == m) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                            }
+                            TextButton({ store.toggleFavorite(entry) }) {
+                                Text(if (isFav) "⭐ Favorilerden çıkar" else "☆ Favorilere ekle")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton({
+                            store.editEntry(entry.id, editMeal, editGrams)
+                            editingEntry = null
+                        }) { Text("Kaydet") }
+                    },
+                    dismissButton = {
+                        Row {
+                            TextButton({ store.remove(entry.id); editingEntry = null }) {
+                                Text("Sil", color = MaterialTheme.colorScheme.error)
+                            }
+                            TextButton({ editingEntry = null }) { Text("İptal") }
+                        }
+                    },
+                )
             }
 
             if (needKey) AlertDialog(

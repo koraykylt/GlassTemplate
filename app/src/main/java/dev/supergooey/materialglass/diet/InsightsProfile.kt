@@ -353,6 +353,13 @@ fun GoalsScreen(store: DietStore) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Antrenman kalorisini hedefe ekle", style = MaterialTheme.typography.bodyMedium)
+                            Text("Açıkken Bugün halkası yakılan net kaloriyi ekler", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(store.eatBackExercise, { store.eatBackExercise = it; store.save() })
+                    }
                 }
             }
             item {
@@ -673,7 +680,7 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Text(
-                    "Nourish v2.4 (build 17)",
+                    "Nourish v2.6 (build 19)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
