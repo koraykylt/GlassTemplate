@@ -125,7 +125,7 @@ fun GlassScope.BarcodeScreen(store: DietStore, onClose: () -> Unit) {
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     tintAlpha = 0.25f,
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
                 Text("Barkod Okuyucu", style = Flex.style(700f, 26f))
             }
 

@@ -13,10 +13,10 @@ import kotlinx.coroutines.withContext
  */
 object NanoClient {
     enum class Availability(val label: String) {
-        Available("Ready on-device"),
-        Downloadable("Available to download"),
-        Downloading("Downloading…"),
-        Unavailable("Not available on this device"),
+        Available("Cihazda hazır"),
+        Downloadable("İndirilebilir"),
+        Downloading("İndiriliyor…"),
+        Unavailable("Bu cihazda kullanılamıyor"),
     }
 
     private fun describeError(t: Throwable): String {
@@ -72,22 +72,22 @@ object NanoClient {
             model = Generation.getClient()
             model.download().collect { state ->
                 when (state) {
-                    is DownloadStatus.DownloadStarted -> onProgress("Starting download…")
+                    is DownloadStatus.DownloadStarted -> onProgress("İndirme başlatılıyor…")
                     is DownloadStatus.DownloadProgress -> {
                         val mb = state.totalBytesDownloaded / (1024 * 1024)
-                        onProgress("Downloading… $mb MB")
+                        onProgress("İndiriliyor… $mb MB")
                     }
                     is DownloadStatus.DownloadCompleted -> {
                         ok = true
-                        onProgress("Ready on-device")
+                        onProgress("Cihazda hazır")
                     }
                     is DownloadStatus.DownloadFailed -> {
-                        onProgress("Download failed: ${describeError(state.e)}")
+                        onProgress("İndirme başarısız: ${describeError(state.e)}")
                     }
                 }
             }
         } catch (t: Throwable) {
-            onProgress("Download failed: ${describeError(t)}")
+            onProgress("İndirme başarısız: ${describeError(t)}")
         } finally {
             runCatching { model?.close() }
         }
@@ -101,14 +101,14 @@ object NanoClient {
             val st = model.checkStatus()
             if (st != FeatureStatus.AVAILABLE) {
                 val hint = when (st) {
-                    FeatureStatus.DOWNLOADABLE -> "Gemini Nano is downloadable — open Goals → Gemini AI and tap Download."
-                    FeatureStatus.DOWNLOADING -> "Gemini Nano is still downloading. Try again in a moment."
-                    else -> "Gemini Nano isn't available on this device (status $st). Check Android AICore updates in Play Store."
+                    FeatureStatus.DOWNLOADABLE -> "Gemini Nano indirilebilir — Hedefler → Gemini AI bölümünden İndir'e dokun."
+                    FeatureStatus.DOWNLOADING -> "Gemini Nano hâlâ indiriliyor. Birazdan tekrar dene."
+                    else -> "Gemini Nano bu cihazda kullanılamıyor (durum $st). Play Store'dan Android AICore güncellemelerini kontrol et."
                 }
                 throw GeminiException(hint)
             }
             val historyText = recentHistory.takeLast(4).joinToString("\n") {
-                (if (it.fromUser) "User: " else "Coach: ") + it.text.take(300)
+                (if (it.fromUser) "Kullanıcı: " else "Koç: ") + it.text.take(300)
             }
             val prompt = buildString {
                 appendLine(GeminiClient.COACH_PROMPT)
@@ -116,21 +116,21 @@ object NanoClient {
                 appendLine(context)
                 if (historyText.isNotBlank()) {
                     appendLine()
-                    appendLine("RECENT CHAT:")
+                    appendLine("SON SOHBET:")
                     appendLine(historyText)
                 }
                 appendLine()
-                appendLine("USER QUESTION: $message")
-                appendLine("Answer concisely now:")
+                appendLine("KULLANICI SORUSU: $message")
+                appendLine("Şimdi kısa ve Türkçe yanıtla:")
             }
             val response = model.generateContent(prompt)
             val text = response.candidates.firstOrNull()?.text?.trim().orEmpty()
-            if (text.isBlank()) throw GeminiException("Gemini Nano returned an empty answer.")
+            if (text.isBlank()) throw GeminiException("Gemini Nano boş yanıt döndürdü.")
             text
         } catch (e: GeminiException) {
             throw e
         } catch (t: Throwable) {
-            throw GeminiException("Gemini Nano error (${describeError(t)})")
+            throw GeminiException("Gemini Nano hatası (${describeError(t)})")
         } finally {
             runCatching { model?.close() }
         }

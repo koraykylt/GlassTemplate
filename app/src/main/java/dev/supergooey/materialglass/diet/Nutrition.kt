@@ -2,17 +2,17 @@ package dev.supergooey.materialglass.diet
 
 import kotlin.math.roundToInt
 
-enum class Sex(val label: String) { Male("Male"), Female("Female") }
+enum class Sex(val label: String) { Male("Erkek"), Female("Kadın") }
 
 enum class Activity(val label: String, val factor: Double, val hint: String) {
-    Sedentary("Sedentary", 1.2, "Desk job, little exercise"),
-    Light("Light", 1.375, "Exercise 1–3 days a week"),
-    Moderate("Moderate", 1.55, "Exercise 3–5 days a week"),
-    Active("Very active", 1.725, "Hard exercise 6–7 days a week"),
-    Athlete("Athlete", 1.9, "Physical job plus training"),
+    Sedentary("Hareketsiz", 1.2, "Masa başı, az egzersiz"),
+    Light("Hafif", 1.375, "Haftada 1–3 gün egzersiz"),
+    Moderate("Orta", 1.55, "Haftada 3–5 gün egzersiz"),
+    Active("Çok aktif", 1.725, "Haftada 6–7 gün yoğun antrenman"),
+    Athlete("Sporcu", 1.9, "Fiziksel iş + düzenli antrenman"),
 }
 
-enum class GoalType(val label: String) { Lose("Lose weight"), Maintain("Maintain"), Gain("Gain muscle") }
+enum class GoalType(val label: String) { Lose("Kilo ver"), Maintain("Koru"), Gain("Kilo al / Kaslan") }
 
 data class Profile(
     val sex: Sex = Sex.Male,

@@ -87,7 +87,7 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
             items.addAll(found); grams.addAll(found.map { it.grams })
             state = ScanState.Done(notes)
         } catch (e: GeminiException) {
-            state = ScanState.Failed(e.message ?: "Something went wrong.")
+            state = ScanState.Failed(e.message ?: "Bir şeyler ters gitti.")
         }
     }
 
@@ -106,13 +106,13 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     tintAlpha = 0.25f,
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Text("Scan meal", style = Flex.style(700f, 28f))
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
+                Text("Yemeği tara", style = Flex.style(700f, 28f))
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 280.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item("photo") {
                     Image(
-                        bitmap.asImageBitmap(), "Your meal", contentScale = ContentScale.Crop,
+                        bitmap.asImageBitmap(), "Yemeğin", contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(36.dp)),
                     )
                 }
@@ -120,20 +120,20 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
                     ScanState.Loading -> item("loading") {
                         Row(Modifier.fillMaxWidth().padding(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             LoadingIndicator(Modifier.size(56.dp))
-                            Text("Reading your meal…", style = MaterialTheme.typography.titleMedium)
+                            Text("Yemeğin inceleniyor…", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                     is ScanState.Failed -> item("error") {
                         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.errorContainer) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(s.message, color = MaterialTheme.colorScheme.onErrorContainer)
-                                FilledTonalButton({ attempt++ }) { Text("Try again") }
+                                FilledTonalButton({ attempt++ }) { Text("Tekrar dene") }
                             }
                         }
                     }
                     is ScanState.Done -> {
                         if (items.isEmpty()) item("none") {
-                            Text("No food found in this photo. ${s.notes}", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Bu fotoğrafta yiyecek bulunamadı. ${s.notes}", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         itemsIndexed(items) { i, it ->
                             ScanItemCard(it, grams[i], onGrams = { grams[i] = it }, onRemove = { items.removeAt(i); grams.removeAt(i) })
@@ -141,7 +141,7 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
                         if (items.isNotEmpty()) item("note") {
                             Text(
                                 (if (s.notes.isNotBlank()) s.notes + " " else "") +
-                                    "AI estimates can be off by 20% or more. Adjust the grams to match what you actually ate.",
+                                    "Yapay zekâ tahminleri ±%20 sapabilir. Gramları yediğin miktara göre düzenleyebilirsin.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp),
                             )
                         }
@@ -156,8 +156,8 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
         ) {
             if (items.isNotEmpty() && moreOpen) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassIconButton({ onRetake() }, size = GlassButtonSize.Small) { Icon(Icons.Rounded.PhotoCamera, "Retake photo") }
-                    GlassIconButton({ onClose() }, size = GlassButtonSize.Small) { Icon(Icons.Rounded.Close, "Discard") }
+                    GlassIconButton({ onRetake() }, size = GlassButtonSize.Small) { Icon(Icons.Rounded.PhotoCamera, "Tekrar çek") }
+                    GlassIconButton({ onClose() }, size = GlassButtonSize.Small) { Icon(Icons.Rounded.Close, "Vazgeç") }
                 }
             }
             if (items.isNotEmpty()) {
@@ -169,8 +169,8 @@ fun GlassScope.ScanScreen(store: DietStore, bitmap: Bitmap, jpeg: ByteArray, onC
                         onClose()
                     },
                     checked = moreOpen, onCheckedChange = { moreOpen = it },
-                    trailingContentDescription = "More actions",
-                ) { Text("Log $total kcal to ${meal.label}", style = MaterialTheme.typography.labelLarge) }
+                    trailingContentDescription = "Diğer işlemler",
+                ) { Text("$total kcal → ${meal.label} ekle", style = MaterialTheme.typography.labelLarge) }
             }
             GlassButtonGroup(
                 checked = Meal.entries.map { it == meal }, onCheckedChange = { i, c -> if (c) meal = Meal.entries[i] },
@@ -189,23 +189,23 @@ private fun ScanItemCard(item: ScanItem, grams: Float, onGrams: (Float) -> Unit,
                 FoodBadge(item.emoji, seed = item.name.hashCode())
                 Column(Modifier.weight(1f)) {
                     Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                    val conf = when { item.confidence >= 0.75f -> "High confidence"; item.confidence >= 0.45f -> "Medium confidence"; else -> "Low confidence, check this one" }
+                    val conf = when { item.confidence >= 0.75f -> "Yüksek güven"; item.confidence >= 0.45f -> "Orta güven"; else -> "Düşük güven, kontrol et" }
                     Text(conf, style = MaterialTheme.typography.labelMedium, color = if (item.confidence < 0.45f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("${(item.kcal100 * k).roundToInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("kcal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                FilledTonalIconButton(onRemove, Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "Remove ${item.name}", Modifier.size(18.dp)) }
+                FilledTonalIconButton(onRemove, Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "Kaldır ${item.name}", Modifier.size(18.dp)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton({ onGrams((grams - 5f).coerceAtLeast(5f)) }, Modifier.size(36.dp)) { Icon(Icons.Rounded.Remove, "Less", Modifier.size(18.dp)) }
+                FilledTonalIconButton({ onGrams((grams - 5f).coerceAtLeast(5f)) }, Modifier.size(36.dp)) { Icon(Icons.Rounded.Remove, "Azalt", Modifier.size(18.dp)) }
                 Slider(grams.coerceAtMost(800f), { onGrams((it / 5).roundToInt() * 5f) }, valueRange = 5f..800f, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
-                FilledTonalIconButton({ onGrams(grams + 5f) }, Modifier.size(36.dp)) { Icon(Icons.Rounded.Add, "More", Modifier.size(18.dp)) }
+                FilledTonalIconButton({ onGrams(grams + 5f) }, Modifier.size(36.dp)) { Icon(Icons.Rounded.Add, "Artır", Modifier.size(18.dp)) }
             }
             Text(
-                "${grams.roundToInt()} g · P ${(item.p100 * k).roundToInt()}  C ${(item.c100 * k).roundToInt()}  F ${(item.f100 * k).roundToInt()}" +
-                    if (item.kcalAdjusted) " · kcal recalculated from macros" else "",
+                "${grams.roundToInt()} g · P ${(item.p100 * k).roundToInt()}  K ${(item.c100 * k).roundToInt()}  Y ${(item.f100 * k).roundToInt()}" +
+                    if (item.kcalAdjusted) " · kcal makrolardan düzeltildi" else "",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

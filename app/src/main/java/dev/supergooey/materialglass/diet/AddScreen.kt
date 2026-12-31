@@ -67,9 +67,7 @@ private fun trimNum(f: Float): String = if (f == f.toInt().toFloat()) f.toInt().
 private fun portionLabel(food: Food): String {
     val refGrams = (food.unitGrams * food.defaultCount).roundToInt()
     if (!food.countable || food.unitLabel == null) return "${food.servingLabel} · ${food.servingGrams.roundToInt()} g"
-    val u = food.unitLabel
-    val plural = if (food.defaultCount > 1f && !u.endsWith("s") && u != "köfte" && u != "simit" && u != "lahmacun") "s" else ""
-    return "${trimNum(food.defaultCount)} $u$plural · $refGrams g"
+    return "${trimNum(food.defaultCount)} ${food.unitLabel} · $refGrams g"
 }
 
 /**
@@ -130,12 +128,12 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         tintAlpha = 0.25f,
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                    Text("Add food", style = Flex.style(700f, 28f))
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
+                    Text("Yemek ekle", style = Flex.style(700f, 28f))
                 }
                 TextField(
                     query, { query = it }, singleLine = true, shape = CircleShape,
-                    placeholder = { Text("Search foods (English or Turkish)") },
+                    placeholder = { Text("Yemek ara (Türkçe veya İngilizce)") },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     colors = TextFieldDefaults.colors(
                         focusedIndicatorColor = Color.Transparent,
@@ -167,7 +165,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                     Text(portionLabel(food), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (warnings.isNotEmpty()) {
                                         Text(
-                                            "Contains ${warnings.joinToString(", ")}",
+                                            "İçerir: ${warnings.joinToString(", ")}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.error,
                                         )
@@ -219,14 +217,14 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
             CookingExtras.forEach { opt ->
                 val amount = extras[opt.id] ?: 0f
                 if (amount > 0f) {
-                    val extraGrams = if (opt.unit == "slice") amount * 30f else amount
+                    val extraGrams = if (opt.unit == "dilim") amount * 30f else amount
                     val k = extraGrams / 100f
                     totalGrams += extraGrams
                     totalKcal += opt.kcal100 * k
                     totalP += opt.p100 * k
                     totalC += opt.c100 * k
                     totalF += opt.f100 * k
-                    val unitStr = if (opt.unit == "slice") "${trimNum(amount)} sl" else "${amount.roundToInt()} g"
+                    val unitStr = if (opt.unit == "dilim") "${trimNum(amount)} dl" else "${amount.roundToInt()} g"
                     extraLabels += "${opt.label} $unitStr"
                 }
             }
@@ -243,8 +241,8 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         tintAlpha = 0.25f,
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to foods") }
-                    Text("Customize portion", style = Flex.style(700f, 26f))
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Yemeklere dön") }
+                    Text("Porsiyonu düzenle", style = Flex.style(700f, 26f))
                 }
 
                 Column(
@@ -271,7 +269,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                 FoodBadge(activeFood.emoji, seed = activeFood.name.hashCode(), size = 56.dp)
                                 Column(Modifier.weight(1f)) {
                                     Text(activeFood.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                    Text("${totalGrams.roundToInt()} g total", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Toplam ${totalGrams.roundToInt()} g", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     AnimatedCounter(
@@ -284,8 +282,8 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 MacroPill("Protein", "${totalP.roundToInt()} g", Modifier.weight(1f))
-                                MacroPill("Carbs", "${totalC.roundToInt()} g", Modifier.weight(1f))
-                                MacroPill("Fat", "${totalF.roundToInt()} g", Modifier.weight(1f))
+                                MacroPill("Karb", "${totalC.roundToInt()} g", Modifier.weight(1f))
+                                MacroPill("Yağ", "${totalF.roundToInt()} g", Modifier.weight(1f))
                             }
                         }
                     }
@@ -297,14 +295,14 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Portion", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Porsiyon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             if (activeFood.countable && activeFood.unitLabel != null) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Text("Count", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                    Text("Adet", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                                     GlassIconButton(
                                         onClick = {
                                             val next = (count - 1f).coerceAtLeast(0.5f)
@@ -314,7 +312,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                         size = GlassButtonSize.Small,
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    ) { Icon(Icons.Rounded.Remove, "Less") }
+                                    ) { Icon(Icons.Rounded.Remove, "Azalt") }
                                     Text(
                                         "${trimNum(count)} ${activeFood.unitLabel}",
                                         style = MaterialTheme.typography.titleMedium,
@@ -329,13 +327,13 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                         size = GlassButtonSize.Small,
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    ) { Icon(Icons.Rounded.Add, "More") }
+                                    ) { Icon(Icons.Rounded.Add, "Artır") }
                                 }
                             }
                             val maxGrams = (activeFood.unitGrams * maxOf(activeFood.defaultCount * 3f, 4f)).coerceIn(100f, 800f)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Weight", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Ağırlık", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${grams.roundToInt()} g", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                 }
                                 Slider(
@@ -358,7 +356,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Oil, butter & sides", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Yağ, tereyağı & yan ürünler", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             CookingExtras.forEach { opt ->
                                 val chosen = extras[opt.id] ?: 0f
                                 Row(
@@ -369,7 +367,7 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                     Text(
                                         "${opt.emoji} ${opt.label}",
                                         style = MaterialTheme.typography.labelLarge,
-                                        modifier = Modifier.width(96.dp),
+                                        modifier = Modifier.width(104.dp),
                                         maxLines = 1,
                                     )
                                     Row(
@@ -378,8 +376,8 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                                     ) {
                                         opt.steps.forEach { step ->
                                             val label = when {
-                                                step == 0f -> "None"
-                                                opt.unit == "slice" -> "${trimNum(step)} sl"
+                                                step == 0f -> "Yok"
+                                                opt.unit == "dilim" -> "${trimNum(step)} dl"
                                                 else -> "${step.roundToInt()} g"
                                             }
                                             FilterChip(
@@ -433,15 +431,15 @@ fun GlassScope.AddScreen(store: DietStore, onClose: () -> Unit) {
                         }
                         val fullName = if (extraLabels.isEmpty()) baseLabel else "$baseLabel + ${extraLabels.joinToString(", ")}"
                         store.addExact(fullName, activeFood.emoji, totalGrams, totalKcal, totalP, totalC, totalF, meal, "db")
-                        toast = "Added to ${meal.label}"
+                        toast = "${meal.label} öğününe eklendi"
                         selected = null
                         portionOpen = false
                         extras.clear()
                     },
                     checked = portionOpen,
                     onCheckedChange = { portionOpen = it },
-                    trailingContentDescription = "Quick portion multipliers",
-                ) { Text("Add ${totalGrams.roundToInt()} g · ${totalKcal.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge) }
+                    trailingContentDescription = "Hızlı porsiyon çarpanları",
+                ) { Text("Ekle: ${totalGrams.roundToInt()} g · ${totalKcal.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge) }
 
                 GlassButtonGroup(
                     checked = Meal.entries.map { it == meal },

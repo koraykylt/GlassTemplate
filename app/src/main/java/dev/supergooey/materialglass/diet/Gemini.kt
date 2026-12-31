@@ -54,6 +54,17 @@ data class MealRecipe(
     val totalF: Float get() = ingredients.sumOf { it.f.toDouble() }.toFloat()
 }
 
+/** Interactive AI goal plan returned by Gemini for the user's desired goal & timeframe. */
+data class GoalPlan(
+    val goalType: GoalType,
+    val weeklyRateKg: Float,
+    val estimatedMonths: Float,
+    val feasibilityNote: String,
+    val summary: String,
+    val dailyAdvice: String,
+    val workoutAdvice: String,
+)
+
 fun Bitmap.toJpeg(quality: Int = 85): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
 /**
@@ -83,13 +94,13 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             .put("model", model)
             .put("store", false)
             .put("system_instruction", SCAN_PROMPT)
-            .put("generation_config", JSONObject().put("thinking_level", "low"))
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 1000))
             .put("input", JSONArray()
                 .put(JSONObject().put("type", "image").put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
-                .put(JSONObject().put("type", "text").put("text", "List every food and drink in this photo.")))
+                .put(JSONObject().put("type", "text").put("text", "Bu fotoğraftaki tüm yiyecek ve içecekleri Türkçe olarak listele.")))
             .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
         val text = extractText(post(body))
-        val json = try { JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim()) } catch (e: Exception) { throw GeminiException("The AI's answer wasn't readable. Try again.") }
+        val json = try { JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim()) } catch (e: Exception) { throw GeminiException("Yapay zekâ yanıtı okunamadı. Tekrar dene.") }
         val arr = json.optJSONArray("items") ?: JSONArray()
         val items = (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { o ->
             val grams = o.optDouble("estimated_grams", 0.0).toFloat().coerceIn(5f, 2000f)
@@ -106,13 +117,16 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         return items to json.optString("notes")
     }
 
+    private fun fastThinkingLevel(): String =
+        if (model.contains("flash-lite") || model.contains("3.6-flash") || model.contains("3-flash")) "minimal" else "low"
+
     /** One coach turn. The interaction id carries the conversation; the context is re-sent each turn. */
     suspend fun chat(context: String, message: String, previousId: String?): Pair<String, String?> {
         val body = JSONObject()
             .put("model", model)
             .put("store", true)
             .put("system_instruction", COACH_PROMPT + "\n\n" + context)
-            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 900))
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 550))
             .put("input", message)
         if (previousId != null) body.put("previous_interaction_id", previousId)
         val res = post(body)
@@ -143,14 +157,14 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             .put("model", model)
             .put("store", false)
             .put("system_instruction", HOUSEHOLD_PARSE_PROMPT)
-            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 1200))
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 850))
             .put("input", description)
             .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
         val text = extractText(post(body))
         val json = try {
             JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim())
         } catch (_: Exception) {
-            throw GeminiException("Couldn't parse meal items. Try rephrasing.")
+            throw GeminiException("Yediğin öğünler ayrıştırılamadı. Daha açık yazmayı dene.")
         }
         val items = parseIngredients(json.optJSONArray("items"))
         return items to json.optString("notes")
@@ -188,24 +202,23 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             },"required":["recipes"]}
         """.trimIndent())
         val req = buildString {
-            appendLine("Create 3 practical, delicious recipes for category: $style.")
-            if (pantry.isNotBlank()) appendLine("AVAILABLE INGREDIENTS AT HOME (prioritize these): $pantry")
-            if (targetKcal != null && targetKcal > 0) appendLine("Aim for around $targetKcal kcal per serving (within ~15%).")
-            appendLine("IMPORTANT: Always give household measures (yemek kaşığı, tatlı kaşığı, su bardağı, çay bardağı, kase, dilim, adet, avuç) because the user has NO kitchen scale.")
-            appendLine("Reply in Turkish if the pantry/input is in Turkish, otherwise concise clear Turkish/English matching the user.")
+            appendLine("Kategori için 3 pratik, lezzetli tarif üret: $style.")
+            if (pantry.isNotBlank()) appendLine("EVDEKİ MALZEMELER (öncelikle bunları kullan): $pantry")
+            if (targetKcal != null && targetKcal > 0) appendLine("Porsiyon başı yaklaşık $targetKcal kcal hedefle (±%15).")
+            appendLine("ÖNEMLİ: Tartı yok; tüm ölçüler ev ölçüsü olmalı (yemek kaşığı, tatlı kaşığı, su bardağı, çay bardağı, kase, dilim, adet, avuç). Yanıt tamamen Türkçe olsun.")
         }
         val body = JSONObject()
             .put("model", model)
             .put("store", false)
             .put("system_instruction", RECIPE_PROMPT + "\n\n" + context)
-            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 2800))
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 1600))
             .put("input", req)
             .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
         val text = extractText(post(body))
         val json = try {
             JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim())
         } catch (_: Exception) {
-            throw GeminiException("Couldn't read recipes from Gemini. Try again.")
+            throw GeminiException("Gemini'den tarifler okunamadı. Tekrar dene.")
         }
         val arr = json.optJSONArray("recipes") ?: JSONArray()
         return (0 until arr.length()).mapNotNull { i ->
@@ -232,9 +245,50 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             .put("model", model)
             .put("store", false)
             .put("system_instruction", TREND_PROMPT + "\n\n" + context)
-            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 700))
-            .put("input", "Grafiğimi ve son 7 günlük verilerimi detaylı inceleyip bana kısa ve net öneriler ver.")
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 500))
+            .put("input", "Grafiğimi ve son 7 günlük verilerimi detaylı inceleyip bana kısa ve net Türkçe öneriler ver.")
         return extractText(post(body)).trim()
+    }
+
+    /** Interactive Goal Planner: turns a free-text goal + desired timeframe into an actionable plan. */
+    suspend fun planGoal(context: String, wish: String, months: Int): GoalPlan {
+        val schema = JSONObject("""
+            {"type":"object","properties":{
+              "goal_type":{"type":"string","enum":["Lose","Maintain","Gain"]},
+              "weekly_rate_kg":{"type":"number"},
+              "estimated_months":{"type":"number"},
+              "feasibility_note":{"type":"string"},
+              "summary":{"type":"string"},
+              "daily_advice":{"type":"string"},
+              "workout_advice":{"type":"string"}
+            },"required":["goal_type","weekly_rate_kg","estimated_months","feasibility_note","summary","daily_advice","workout_advice"]}
+        """.trimIndent())
+        val req = "Kullanıcının hedefi: $wish\nİstenen süre: $months ay.\nTürkçe, gerçekçi ve uygulanabilir bir plan çıkar."
+        val body = JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("system_instruction", GOAL_PLAN_PROMPT + "\n\n" + context)
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 650))
+            .put("input", req)
+            .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
+        val text = extractText(post(body))
+        val json = try {
+            JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim())
+        } catch (_: Exception) {
+            throw GeminiException("Hedef planı okunamadı. Tekrar dene.")
+        }
+        val gt = runCatching { GoalType.valueOf(json.optString("goal_type", GoalType.Maintain.name)) }.getOrDefault(GoalType.Maintain)
+        val rate = json.optDouble("weekly_rate_kg", 0.5).toFloat().coerceIn(0.25f, 1.0f)
+        val estMonths = json.optDouble("estimated_months", months.toDouble()).toFloat().coerceIn(0.5f, 36f)
+        return GoalPlan(
+            goalType = gt,
+            weeklyRateKg = rate,
+            estimatedMonths = estMonths,
+            feasibilityNote = json.optString("feasibility_note"),
+            summary = json.optString("summary"),
+            dailyAdvice = json.optString("daily_advice"),
+            workoutAdvice = json.optString("workout_advice"),
+        )
     }
 
     private fun parseIngredients(arr: JSONArray?): List<ParsedIngredient> {
@@ -265,7 +319,7 @@ class GeminiClient(private val apiKey: String, private val model: String) {
     }
 
     private suspend fun post(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
-        if (apiKey.isBlank()) throw GeminiException("Add your Gemini API key in Goals first.")
+        if (apiKey.isBlank()) throw GeminiException("Önce Hedefler sekmesinden Gemini API anahtarını ekle.")
         val conn = (URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 45_000
             setRequestProperty("Content-Type", "application/json")
@@ -278,14 +332,14 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrNull()
-                throw GeminiException(msg ?: "Request failed (HTTP $code)")
+                throw GeminiException(msg ?: "İstek başarısız (HTTP $code)")
             }
             try { JSONObject(text) } catch (_: Exception) {
-                throw GeminiException("Unexpected response format from Gemini.")
+                throw GeminiException("Gemini'den beklenmeyen yanıt formatı geldi.")
             }
         } catch (e: GeminiException) { throw e
-        } catch (_: java.net.SocketTimeoutException) { throw GeminiException("Gemini timed out. Check your connection or switch to Gemini Nano.")
-        } catch (_: java.io.IOException) { throw GeminiException("Couldn't reach Gemini. Check your connection.")
+        } catch (_: java.net.SocketTimeoutException) { throw GeminiException("Gemini zaman aşımına uğradı. İnternetini kontrol et veya daha hızlı modeli seç.")
+        } catch (_: java.io.IOException) { throw GeminiException("Gemini'ye ulaşılamadı. İnternet bağlantını kontrol et.")
         } finally { conn.disconnect() }
     }
 
@@ -312,7 +366,7 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             }
         }
         if (sb.isBlank()) sb.append(res.optString("output_text"))
-        if (sb.isBlank()) throw GeminiException("The AI returned an empty answer.")
+        if (sb.isBlank()) throw GeminiException("Yapay zekâ boş yanıt döndürdü.")
         return sb.toString()
     }
 
@@ -325,19 +379,19 @@ Rules:
 - Estimate weight from visible scale cues (plate ~26 cm, fork, hand, packaging). Prefer realistic typical portions; do not inflate. If unsure, lower the confidence (0 to 1).
 - Split mixed plates into components (e.g. rice, chicken, salad) rather than one vague item. Count visible sauces and oils (olive oil/butter in cooking matters!).
 - If the image contains no food, return an empty items list and say so in notes.
-- notes: one short sentence about the biggest uncertainty (hidden oil/butter, portion depth, etc)."""
+- notes: one short Turkish sentence about the biggest uncertainty (hidden oil/butter, portion depth, etc)."""
 
         internal const val COACH_PROMPT = """You are Nourish Coach, a warm, concise nutrition & fitness coach inside a diet tracking app.
 - Use ONLY the user's numbers given below for calories, targets and progress. Never invent or round them differently; quote them exactly.
-- Reply in the same language the user writes in (English or Turkish). Keep advice familiar with Turkish cuisine, home cooking, and common portions (dilim, kase, adet, yemek kaşığı, tatlı kaşığı), while remaining globally helpful.
+- ALWAYS reply in Turkish (unless the user explicitly asks for another language). Keep advice familiar with Turkish cuisine, home cooking, and common portions (dilim, kase, adet, yemek kaşığı, tatlı kaşığı).
 - STRICTLY respect the user's allergies, intolerances (e.g. lactose intolerance, gluten-free), and disliked foods — never recommend them. Favor foods they like.
 - When asked about workouts, exercises, or sets & reps: design plans using ONLY the user's available equipment listed below. Give clear exercises, sets, reps, rest time, and brief form cues.
 - Keep advice practical and specific to what is left today (calories and macros). Always account for cooking fats (olive oil / butter) in recipes.
-- When you give a recipe: title, servings, ingredient list with grams, 4-6 short steps, then a per-serving line with kcal, protein, carbs and fat. Calculate the per-serving numbers carefully so they add up (kcal = 4*protein + 4*carbs + 9*fat, within a few percent).
-- Format with short markdown: ## headings, - bullets, **bold** for key numbers. No tables. Keep replies under about 250 words unless a recipe or workout needs more.
+- When you give a recipe: title, servings, ingredient list with grams/household measures, 4-6 short steps, then a per-serving line with kcal, protein, carbs and fat. Calculate the per-serving numbers carefully so they add up (kcal = 4*protein + 4*carbs + 9*fat, within a few percent).
+- Format with short markdown: ## headings, - bullets, **bold** for key numbers. No tables. Keep replies concise (under ~220 words unless a recipe or workout needs more).
 - You are not a doctor. Never recommend crash diets or intake below the user's safe floor. For medical conditions, severe allergies, pregnancy, eating disorders or medication, suggest speaking to a professional."""
 
-        internal const val HOUSEHOLD_PARSE_PROMPT = """You are a careful Turkish & international dietitian's assistant.
+        internal const val HOUSEHOLD_PARSE_PROMPT = """You are a careful Turkish dietitian's assistant.
 The user has NO kitchen scale and describes what they ate using spoken or typed household measures:
 - 1 yemek kaşığı (tbsp): olive oil/oil = 10-13 g, butter = 14 g, honey/peanut butter = 18-20 g, yogurt = 25 g, cooked rice/bulgur = 25 g, oats = 10 g.
 - 1 tatlı kaşığı (tsp): oil = 4-5 g, butter = 5 g, sugar/honey = 7 g.
@@ -349,19 +403,29 @@ The user has NO kitchen scale and describes what they ate using spoken or typed 
 - 1 avuç: nuts = 25-30 g.
 - Göz kararı / az / orta / bol: infer realistic Turkish home portions without inflating or undercounting cooking fats.
 Return every distinct ingredient with its exact `household_measure`, `estimated_grams`, and physically consistent PER 100g nutrition (USDA / TürKomp reference; protein+carbs+fat <= 100g; kcal ≈ 4*p + 4*c + 9*f).
-notes: one short Turkish/English sentence flagging the main assumption (e.g. hidden oil or portion size)."""
+notes: one short Turkish sentence flagging the main assumption (e.g. hidden oil or portion size)."""
 
-        internal const val RECIPE_PROMPT = """You are a careful nutritionist creating practical, affordable recipes (including shakes, student meals, and Turkish home cooking).
+        internal const val RECIPE_PROMPT = """You are a careful Turkish nutritionist creating practical, affordable recipes (including shakes, student meals, and Turkish home cooking).
 Rules:
 - STRICTLY respect the user's allergies, intolerances (e.g. lactose intolerance), and disliked foods.
 - Every ingredient must have a realistic `household_measure` (yemek kaşığı, tatlı kaşığı, su bardağı, kase, dilim, adet, avuç — NO scale required!) AND accurate `estimated_grams`.
 - Return accurate PER 100g nutrition for each ingredient as prepared (dry oats vs cooked rice, oil/butter included!). The app itself will calculate the exact total kcal and macros from your per-100g values, so make every ingredient physically consistent (4*p + 4*c + 9*f ≈ kcal, p+c+f <= 100g).
-- Keep steps short, clear, and practical for a student kitchen (3-6 steps)."""
+- Keep steps short, clear, and practical for a student kitchen (3-5 steps). Always write in Turkish."""
 
         internal const val TREND_PROMPT = """You are Nourish Coach analyzing the user's REAL 7-day calorie, macro, workout, and weight graph.
-- Quote ONLY the exact numbers given below. Never invent missing days; if fewer than 3 days are logged, say so kindly and encourage logging consistently.
+- Always respond in Turkish. Quote ONLY the exact numbers given below. Never invent missing days; if fewer than 3 days are logged, say so kindly and encourage logging consistently.
 - Identify 1 clear trend (e.g. hitting deficit/surplus, protein gap, weekend spike, workout consistency) and give 2-3 specific, actionable Turkish-friendly tips tailored to the user's goal, allergies, and equipment.
-- Keep it under 180 words with short markdown headings/bullets and **bold** numbers."""
+- Keep it under 150 words with short markdown headings/bullets and **bold** numbers."""
+
+        internal const val GOAL_PLAN_PROMPT = """You are Nourish Coach, a practical, evidence-based Turkish nutrition & fitness planner.
+Given the user's profile (weight, target, BMR/TDEE, equipment, allergies) plus their free-text goal and desired months:
+- Choose the best `goal_type`: "Lose" (kilo verme/yağ yakma), "Gain" (kilo alma/kaslanma), or "Maintain" (form koruma/yeniden şekillendirme).
+- Pick a safe, realistic `weekly_rate_kg` between 0.25 and 1.0 (never recommend crash diets >1.0 kg/week).
+- Calculate `estimated_months` realistically based on the target weight difference and chosen weekly rate.
+- `feasibility_note`: one concise Turkish sentence stating whether their desired timeframe is realistic, fast, or comfortable (with approximate kg/month).
+- `summary`: 2 short Turkish sentences summarizing how to reach the goal ("şöyle şöyle yaparsan şu kadar sürede olur").
+- `daily_advice`: 1-2 short Turkish sentences on daily calories/protein/Turkish meal strategy (respect allergies!).
+- `workout_advice`: 1-2 short Turkish sentences using ONLY the user's available equipment."""
     }
 }
 

@@ -51,11 +51,11 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
     val carbs = entries.sumOf { it.c.toDouble() }.roundToInt()
     val fat = entries.sumOf { it.f.toDouble() }.roundToInt()
     val t = store.targets
-    val greeting = when (LocalTime.now().hour) { in 4..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
+    val greeting = when (LocalTime.now().hour) { in 4..11 -> "Günaydın"; in 12..17 -> "Tünaydın"; else -> "İyi akşamlar" }
 
     CollapsingScreen(
         title = greeting,
-        subtitle = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault())),
+        subtitle = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("tr-TR"))),
     ) { listState, padding ->
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!store.profileSet) item("setup") { SetupCard(onSetup) }
@@ -64,17 +64,17 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
                     Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         CalorieRing(eaten, t.kcal)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Stat("Eaten", eaten)
-                            Stat("Target", t.kcal)
+                            Stat("Alınan", eaten)
+                            Stat("Hedef", t.kcal)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("${entries.map { it.meal }.distinct().size}/4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                Text("Meals", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Öğün", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            MacroBar("Carbs", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                            MacroBar("Fat", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                            MacroBar("Karb", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                            MacroBar("Yağ", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                         }
                     }
                 }
@@ -91,7 +91,7 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
                 }
                 if (mealEntries.isEmpty()) {
                     item("e-$meal") {
-                        Text("Nothing logged yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                        Text("Henüz kayıt yok", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
                     }
                 }
                 items(mealEntries, key = { it.id }) { entry ->
@@ -104,7 +104,7 @@ fun TodayScreen(store: DietStore, menu: GlassRadialMenuState, onSetup: () -> Uni
             }
             item("hint") {
                 Text(
-                    "Press and hold a food for quick actions", style = MaterialTheme.typography.labelMedium,
+                    "Hızlı işlemler için bir yemeğe basılı tut", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp).fillMaxWidth(),
                 )
             }
@@ -123,8 +123,8 @@ private fun SetupCard(onSetup: () -> Unit) {
                 Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onTertiary)
             }
             Column(Modifier.weight(1f)) {
-                Text("Set up your plan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                Text("Your calorie and macro targets are calculated from your body and goal. Tap to set them.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text("Planını oluştur", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text("Kalori ve makro hedeflerin boyuna, kilona ve hedefine göre hesaplanır. Ayarlamak için dokun.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
             }
         }
     }
@@ -145,7 +145,7 @@ private fun WaterCard(store: DietStore, modifier: Modifier = Modifier) {
     Surface(modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Water", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text("Su", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(store.waterGoal) { i ->
                         val filled = i < n
@@ -162,10 +162,10 @@ private fun WaterCard(store: DietStore, modifier: Modifier = Modifier) {
                         Text("💧", Modifier.graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }, style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                Text("$n of ${store.waterGoal} glasses", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text("$n / ${store.waterGoal} bardak", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1) }) { Icon(Icons.Rounded.Remove, "Remove a glass") }
-            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1) }) { Icon(Icons.Rounded.Add, "Add a glass") }
+            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1) }) { Icon(Icons.Rounded.Remove, "Bir bardak çıkar") }
+            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1) }) { Icon(Icons.Rounded.Add, "Bir bardak ekle") }
         }
     }
 }

@@ -77,8 +77,8 @@ fun GlassScope.WorkoutScreen(
     }
 
     CollapsingScreen(
-        title = "Workout",
-        subtitle = "MET-calibrated burn · ${"%.1f".format(store.profile.weightKg)} kg body weight",
+        title = "Antrenman",
+        subtitle = "MET kalibreli yakım · ${"%.1f".format(store.profile.weightKg)} kg vücut ağırlığı",
         bottomClearance = 132.dp,
     ) { listState, padding ->
         LazyColumn(
@@ -105,18 +105,18 @@ fun GlassScope.WorkoutScreen(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                "active kcal burned today",
+                                "bugün yakılan aktif kcal",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            WorkoutStat("Minutes", "$todayMin")
-                            WorkoutStat("Sessions", "$todayCount")
-                            WorkoutStat("Volume", if (todayVolume > 0) "$todayVolume kg" else "—")
+                            WorkoutStat("Dakika", "$todayMin")
+                            WorkoutStat("Seans", "$todayCount")
+                            WorkoutStat("Hacim", if (todayVolume > 0) "$todayVolume kg" else "—")
                         }
                         Text(
-                            "Net burn = (MET − 1) × weight × hrs (avoids double-counting BMR).",
+                            "Net yakım = (MET − 1) × kilo × saat (bazal metabolizma çift sayılmaz).",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -134,7 +134,7 @@ fun GlassScope.WorkoutScreen(
                                 Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary)
                                 Spacer(Modifier.padding(start = 6.dp))
                                 Text(
-                                    "Log workout",
+                                    "Antrenman ekle",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimary,
@@ -152,11 +152,11 @@ fun GlassScope.WorkoutScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Your equipment", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Ekipmanların", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             EquipmentOptions.forEach { eq ->
                                 PillToggle(
-                                    label = eq,
+                                    label = equipmentLabel(eq),
                                     selected = eq in store.equipment,
                                     onClick = { store.toggleEquipment(eq) },
                                 )
@@ -168,7 +168,7 @@ fun GlassScope.WorkoutScreen(
 
             item("quick_header") {
                 Text(
-                    "Suggested for your setup",
+                    "Ekipmanlarına uygun öneriler",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp),
@@ -191,7 +191,7 @@ fun GlassScope.WorkoutScreen(
                         Column(Modifier.weight(1f)) {
                             Text(ex.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                             Text(
-                                "${ex.defaultMinutes} min · MET ${"%.1f".format(ex.met)} · ${ex.category.label}",
+                                "${ex.defaultMinutes} dk · MET ${"%.1f".format(ex.met)} · ${ex.category.label}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -206,7 +206,7 @@ fun GlassScope.WorkoutScreen(
 
             item("recent_header") {
                 Text(
-                    "Recent workouts",
+                    "Son antrenmanlar",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp),
@@ -216,7 +216,7 @@ fun GlassScope.WorkoutScreen(
             if (store.workouts.isEmpty()) {
                 item("empty") {
                     Text(
-                        "No workouts logged yet. Tap Log workout or pick an activity above.",
+                        "Henüz antrenman girilmedi. Antrenman ekle butonuna dokun veya yukarıdan bir aktivite seç.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp),
@@ -239,9 +239,9 @@ fun GlassScope.WorkoutScreen(
                                 Text(w.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                 val details = buildList {
                                     if (w.day != store.today) add(LocalDate.ofEpochDay(w.day).toString())
-                                    add("${w.minutes} min")
+                                    add("${w.minutes} dk")
                                     if (w.setsReps.isNotBlank()) add(w.setsReps)
-                                    if (w.volumeKg > 0f) add("${w.volumeKg.roundToInt()} kg vol")
+                                    if (w.volumeKg > 0f) add("${w.volumeKg.roundToInt()} kg hacim")
                                     if (w.met > 0f) add("MET ${"%.1f".format(w.met)}")
                                 }.joinToString(" · ")
                                 Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -251,7 +251,7 @@ fun GlassScope.WorkoutScreen(
                                 Text("kcal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton({ store.removeWorkout(w.id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, "Remove workout", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Rounded.DeleteOutline, "Antrenmanı sil", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -322,8 +322,8 @@ fun GlassScope.LogWorkoutScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         tintAlpha = 0.25f,
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                    Text("Log workout", style = Flex.style(700f, 28f))
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
+                    Text("Antrenman ekle", style = Flex.style(700f, 28f))
                 }
 
                 Row(
@@ -333,7 +333,7 @@ fun GlassScope.LogWorkoutScreen(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PillToggle("All", category == null, { category = null })
+                    PillToggle("Tümü", category == null, { category = null })
                     ExerciseCategory.entries.forEach { cat ->
                         PillToggle(cat.label, category == cat, { category = cat })
                     }
@@ -361,7 +361,7 @@ fun GlassScope.LogWorkoutScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(ex.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                     Text(
-                                        "MET ${"%.1f".format(ex.met)} · ${ex.defaultMinutes} min · ${ex.category.label}",
+                                        "MET ${"%.1f".format(ex.met)} · ${ex.defaultMinutes} dk · ${ex.category.label}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -399,8 +399,8 @@ fun GlassScope.LogWorkoutScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         tintAlpha = 0.25f,
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                    Text("Workout calculator", style = Flex.style(700f, 26f))
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
+                    Text("Antrenman hesaplayıcı", style = Flex.style(700f, 24f))
                 }
 
                 Column(
@@ -432,14 +432,14 @@ fun GlassScope.LogWorkoutScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("$chosenKcal", style = Flex.style(700f, 34f), color = MaterialTheme.colorScheme.primary)
-                                    Text(if (useGross) "gross kcal" else "active kcal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (useGross) "brüt kcal" else "aktif kcal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CalcPill("Active", "${est.netKcal.roundToInt()} kcal", Modifier.weight(1f))
-                                CalcPill("Gross", "${est.grossKcal.roundToInt()} kcal", Modifier.weight(1f))
+                                CalcPill("Aktif", "${est.netKcal.roundToInt()} kcal", Modifier.weight(1f))
+                                CalcPill("Brüt", "${est.grossKcal.roundToInt()} kcal", Modifier.weight(1f))
                                 CalcPill("Protein+", "${est.proteinAfterG} g", Modifier.weight(1f))
-                                CalcPill("Water+", "${est.extraWaterMl} ml", Modifier.weight(1f))
+                                CalcPill("Su+", "${est.extraWaterMl} ml", Modifier.weight(1f))
                             }
                         }
                     }
@@ -452,27 +452,27 @@ fun GlassScope.LogWorkoutScreen(
                     ) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("Duration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text("Süre", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 GlassIconButton(
                                     onClick = { minutes = (minutes - 5).coerceAtLeast(5) },
                                     size = GlassButtonSize.Small,
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) { Icon(Icons.Rounded.Remove, "Minus 5 minutes") }
-                                Text("$minutes min", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                ) { Icon(Icons.Rounded.Remove, "5 dakika azalt") }
+                                Text("$minutes dk", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 GlassIconButton(
                                     onClick = { minutes = (minutes + 5).coerceAtMost(240) },
                                     size = GlassButtonSize.Small,
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) { Icon(Icons.Rounded.Add, "Plus 5 minutes") }
+                                ) { Icon(Icons.Rounded.Add, "5 dakika artır") }
                             }
                             Slider(
                                 value = minutes.toFloat(),
                                 onValueChange = { minutes = it.roundToInt().coerceIn(5, 240) },
                                 valueRange = 5f..180f,
                             )
-                            Text("Intensity", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Yoğunluk", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 WorkoutIntensity.entries.forEach { level ->
                                     PillToggle(level.label, intensity == level, { intensity = level })
@@ -490,16 +490,16 @@ fun GlassScope.LogWorkoutScreen(
                         ) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Sets, reps & load", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text("Set, tekrar & ağırlık", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                     if (est.volumeKg > 0f) {
-                                        Text("${est.volumeKg.roundToInt()} kg vol", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                        Text("${est.volumeKg.roundToInt()} kg hacim", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                                StepRow("Sets", "$sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(20) })
-                                StepRow("Reps per set", "$reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps = (reps + 1).coerceAtMost(50) })
+                                StepRow("Set", "$sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(20) })
+                                StepRow("Set başı tekrar", "$reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps = (reps + 1).coerceAtMost(50) })
                                 StepRow(
-                                    "Load (optional)",
-                                    if (loadKg <= 0f) "BW" else "${"%.1f".format(loadKg)} kg",
+                                    "Ağırlık (opsiyonel)",
+                                    if (loadKg <= 0f) "VA" else "${"%.1f".format(loadKg)} kg",
                                     { loadKg = (loadKg - 2.5f).coerceAtLeast(0f) },
                                     { loadKg = (loadKg + 2.5f).coerceAtMost(250f) },
                                 )
@@ -510,7 +510,7 @@ fun GlassScope.LogWorkoutScreen(
                     PillTextField(
                         value = customName,
                         onValueChange = { customName = it },
-                        label = "Custom session name (optional)",
+                        label = "Özel seans adı (opsiyonel)",
                         placeholder = active.name,
                     )
 
@@ -535,7 +535,7 @@ fun GlassScope.LogWorkoutScreen(
                     role = Role.RadioButton,
                     size = GlassButtonSize.Small,
                     modifier = Modifier.fillMaxWidth(),
-                ) { i -> Text(if (i == 0) "Net burn (recommended)" else "Gross total", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                ) { i -> Text(if (i == 0) "Net yakım (önerilen)" else "Brüt toplam", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
 
                 GlassSplitButton(
                     onLeadingClick = {
@@ -556,8 +556,8 @@ fun GlassScope.LogWorkoutScreen(
                     },
                     checked = false,
                     onCheckedChange = { useGross = !useGross },
-                    trailingContentDescription = "Toggle net or gross calories",
-                ) { Text("Log workout · $chosenKcal kcal", style = MaterialTheme.typography.labelLarge) }
+                    trailingContentDescription = "Net veya brüt kalori değiştir",
+                ) { Text("Kaydet · $chosenKcal kcal", style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
@@ -572,14 +572,14 @@ private fun GlassScope.StepRow(label: String, value: String, onMinus: () -> Unit
             size = GlassButtonSize.ExtraSmall,
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ) { Icon(Icons.Rounded.Remove, "Less $label") }
+        ) { Icon(Icons.Rounded.Remove, "Azalt $label") }
         Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         GlassIconButton(
             onClick = onPlus,
             size = GlassButtonSize.ExtraSmall,
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ) { Icon(Icons.Rounded.Add, "More $label") }
+        ) { Icon(Icons.Rounded.Add, "Artır $label") }
     }
 }
 

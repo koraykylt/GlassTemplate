@@ -83,7 +83,7 @@ fun GlassScope.VoiceLogScreen(
         val text = transcript.trim()
         if (text.isEmpty() || loading) return
         if (store.apiKey.isBlank()) {
-            error = "Önce Goals → Gemini AI bölümünden API anahtarını ekle."
+            error = "Önce Hedefler → Gemini AI bölümünden API anahtarını ekle."
             return
         }
         loading = true
@@ -145,7 +145,7 @@ fun GlassScope.VoiceLogScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     tintAlpha = 0.25f,
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
                 Text("Sesli / Hızlı Kayıt", style = Flex.style(700f, 26f))
             }
 
@@ -200,7 +200,7 @@ fun GlassScope.VoiceLogScreen(
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(msg, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
                                 if (store.apiKey.isBlank()) {
-                                    FilledTonalButton({ onClose(); onOpenGoals() }) { Text("Goals'u Aç") }
+                                    FilledTonalButton({ onClose(); onOpenGoals() }) { Text("Hedefleri Aç") }
                                 }
                             }
                         }

@@ -32,7 +32,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -46,6 +45,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,15 +84,15 @@ fun InsightsScreen(store: DietStore) {
     val avgProtein = days.map { d -> store.forDay(d).sumOf { it.p.toDouble() } }.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.average().roundToInt() }
     var logWeight by remember { mutableStateOf(false) }
 
-    CollapsingScreen(title = "Insights", subtitle = "This week") { state, padding ->
+    CollapsingScreen(title = "Analiz", subtitle = "Bu hafta") { state, padding ->
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Card("Calories per day") {
+                Card("Günlük kalori") {
                     WeekChart(totals, t.kcal)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         days.forEach { d ->
                             Text(
-                                LocalDate.ofEpochDay(d).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                                LocalDate.ofEpochDay(d).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.forLanguageTag("tr-TR")),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (d == store.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (d == store.today) FontWeight.Bold else FontWeight.Normal,
@@ -104,13 +104,13 @@ fun InsightsScreen(store: DietStore) {
             }
             item {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("Daily average", "$avg", "kcal", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
-                    StatCard("On target", "$onTarget/7", "days ±10%", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
-                    StatCard("Protein", "$avgProtein", "g/day of ${t.protein}", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Modifier.weight(1f))
+                    StatCard("Günlük ort.", "$avg", "kcal", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+                    StatCard("Hedefte", "$onTarget/7", "gün ±%10", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
+                    StatCard("Protein", "$avgProtein", "g/gün (${t.protein})", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Modifier.weight(1f))
                 }
             }
             item {
-                Card("Weight") {
+                Card("Kilo takibi") {
                     val pts = store.weights.toSortedMap().entries.toList().takeLast(8)
                     val latest = pts.lastOrNull()?.value ?: store.profile.weightKg
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,27 +118,28 @@ fun InsightsScreen(store: DietStore) {
                             Text("${"%.1f".format(latest)} kg", style = Flex.style(700f, 30f))
                             val diff = latest - store.profile.targetKg
                             Text(
-                                if (kotlin.math.abs(diff) < 0.05f) "At your target" else "${"%.1f".format(kotlin.math.abs(diff))} kg ${if (diff > 0) "above" else "below"} your ${"%.1f".format(store.profile.targetKg)} kg target",
+                                if (kotlin.math.abs(diff) < 0.05f) "Hedef kilodasın"
+                                else "${"%.1f".format(store.profile.targetKg)} kg hedefinin ${"%.1f".format(kotlin.math.abs(diff))} kg ${if (diff > 0) "üstündesin" else "altındasın"}",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton({ logWeight = true }) { Text("Log weight") }
+                        FilledTonalButton({ logWeight = true }) { Text("Kilo gir") }
                     }
                     if (pts.size >= 2) WeightChart(pts.map { it.value })
                 }
             }
             item {
-                Card("Workouts") {
+                Card("Antrenmanlar") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             val burned = store.burnedKcal(store.today)
                             Text(
-                                if (burned > 0) "$burned kcal burned today" else "No workouts logged today",
+                                if (burned > 0) "Bugün $burned kcal yakıldı" else "Bugün antrenman girilmedi",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "${store.workoutMinutes(store.today)} active min · Open the Workout tab to log",
+                                "${store.workoutMinutes(store.today)} aktif dk · Kaydetmek için Antrenman sekmesini aç",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -153,7 +154,7 @@ fun InsightsScreen(store: DietStore) {
                 var err by remember { mutableStateOf<String?>(null) }
                 Card("AI grafik analizi") {
                     Text(
-                        "Grafik artık tamamen senin girdiğin gerçek değerlere göre çizilir. AI son 7 günü inceleyip öneri verir.",
+                        "Grafik tamamen senin girdiğin gerçek değerlere göre çizilir. AI son 7 günü inceleyip öneri verir.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -166,7 +167,7 @@ fun InsightsScreen(store: DietStore) {
                                 try {
                                     val ctx = coachContext(store)
                                     analysis = if (store.aiMode == 1 || (store.apiKey.isBlank() && store.aiMode == 0)) {
-                                        NanoClient.chat(ctx, "Son 7 günlük grafiğimi analiz edip 2-3 net öneri ver.", emptyList())
+                                        NanoClient.chat(ctx, "Son 7 günlük grafiğimi analiz edip 2-3 net Türkçe öneri ver.", emptyList())
                                     } else {
                                         GeminiClient(store.apiKey, store.model).analyzeGraph(ctx)
                                     }
@@ -206,12 +207,12 @@ fun InsightsScreen(store: DietStore) {
         val value = text.replace(',', '.').toFloatOrNull()
         AlertDialog(
             onDismissRequest = { logWeight = false },
-            title = { Text("Log today's weight") },
+            title = { Text("Bugünkü kilonu gir") },
             text = {
                 OutlinedTextField(text, { text = it }, singleLine = true, suffix = { Text("kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             },
-            confirmButton = { TextButton({ value?.let { store.logWeight(it.coerceIn(25f, 300f)); logWeight = false } }, enabled = value != null) { Text("Save") } },
-            dismissButton = { TextButton({ logWeight = false }) { Text("Cancel") } },
+            confirmButton = { TextButton({ value?.let { store.logWeight(it.coerceIn(25f, 300f)); logWeight = false } }, enabled = value != null) { Text("Kaydet") } },
+            dismissButton = { TextButton({ logWeight = false }) { Text("İptal") } },
         )
     }
 }
@@ -296,12 +297,12 @@ fun GoalsScreen(store: DietStore) {
     val accents = Seeds.filterNotNull()
     val wallpaper = remember(context) { dynamicLightColorScheme(context).primary }
 
-    CollapsingScreen(title = "Goals", subtitle = "Your plan") { state, padding ->
+    CollapsingScreen(title = "Hedefler", subtitle = "Planın") { state, padding ->
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Daily target", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Günlük hedef", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         AnimatedCounter(
                             value = t.kcal,
                             suffix = " kcal",
@@ -309,29 +310,29 @@ fun GoalsScreen(store: DietStore) {
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
-                            "Protein ${t.protein} g · Carbs ${t.carbs} g · Fat ${t.fat} g",
+                            "Protein ${t.protein} g · Karb ${t.carbs} g · Yağ ${t.fat} g",
                             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
-                        val adj = if (t.adjustment == 0) "equal to" else if (t.adjustment < 0) "${-t.adjustment} kcal below" else "${t.adjustment} kcal above"
+                        val adj = if (t.adjustment == 0) "idameye eşit" else if (t.adjustment < 0) "idameden ${-t.adjustment} kcal az" else "idameden ${t.adjustment} kcal fazla"
                         Text(
-                            "Basal metabolism ${t.bmr} kcal. Maintenance with your activity is ${t.tdee} kcal, so this target is $adj maintenance. " +
-                                "Calculated with the Mifflin–St Jeor equation.",
+                            "Bazal metabolizma ${t.bmr} kcal. Hareketinle günlük ihtiyacın ${t.tdee} kcal; bu hedef $adj. " +
+                                "Mifflin–St Jeor denklemi ile hesaplandı.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
             }
             item {
-                Card("About you") {
+                Card("Hakkında") {
                     Segmented(Sex.entries.map { it.label }, Sex.entries.indexOf(p.sex)) { store.updateProfile(p.copy(sex = Sex.entries[it])) }
-                    Stepper("Age", "${p.age} years", { store.updateProfile(p.copy(age = (p.age - 1).coerceAtLeast(14))) }, { store.updateProfile(p.copy(age = (p.age + 1).coerceAtMost(90))) })
-                    Stepper("Height", "${p.heightCm} cm", { store.updateProfile(p.copy(heightCm = (p.heightCm - 1).coerceAtLeast(120))) }, { store.updateProfile(p.copy(heightCm = (p.heightCm + 1).coerceAtMost(220))) })
-                    Stepper("Weight", "${"%.1f".format(p.weightKg)} kg", { store.updateProfile(p.copy(weightKg = (p.weightKg - 0.1f).coerceAtLeast(30f))) }, { store.updateProfile(p.copy(weightKg = (p.weightKg + 0.1f).coerceAtMost(250f))) })
-                    Stepper("Target weight", "${"%.1f".format(p.targetKg)} kg", { store.updateProfile(p.copy(targetKg = (p.targetKg - 0.5f).coerceAtLeast(30f))) }, { store.updateProfile(p.copy(targetKg = (p.targetKg + 0.5f).coerceAtMost(250f))) })
+                    Stepper("Yaş", "${p.age} yaş", { store.updateProfile(p.copy(age = (p.age - 1).coerceAtLeast(14))) }, { store.updateProfile(p.copy(age = (p.age + 1).coerceAtMost(90))) })
+                    Stepper("Boy", "${p.heightCm} cm", { store.updateProfile(p.copy(heightCm = (p.heightCm - 1).coerceAtLeast(120))) }, { store.updateProfile(p.copy(heightCm = (p.heightCm + 1).coerceAtMost(220))) })
+                    Stepper("Kilo", "${"%.1f".format(p.weightKg)} kg", { store.updateProfile(p.copy(weightKg = (p.weightKg - 0.1f).coerceAtLeast(30f))) }, { store.updateProfile(p.copy(weightKg = (p.weightKg + 0.1f).coerceAtMost(250f))) })
+                    Stepper("Hedef kilo", "${"%.1f".format(p.targetKg)} kg", { store.updateProfile(p.copy(targetKg = (p.targetKg - 0.5f).coerceAtLeast(30f))) }, { store.updateProfile(p.copy(targetKg = (p.targetKg + 0.5f).coerceAtMost(250f))) })
                 }
             }
             item {
-                Card("Activity") {
+                Card("Aktivite düzeyi") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Activity.entries.forEach { a ->
                             PillToggle(a.label, p.activity == a, { store.updateProfile(p.copy(activity = a)) })
@@ -341,28 +342,132 @@ fun GoalsScreen(store: DietStore) {
                 }
             }
             item {
-                Card("Goal") {
+                Card("Hedef") {
                     Segmented(GoalType.entries.map { it.label }, GoalType.entries.indexOf(p.goal)) { store.updateProfile(p.copy(goal = GoalType.entries[it])) }
                     if (p.goal != GoalType.Maintain) {
                         val rates = listOf(0.25f, 0.5f, 0.75f)
-                        Segmented(rates.map { "$it kg/wk" }, rates.indexOf(p.rateKgPerWeek).coerceAtLeast(0)) { store.updateProfile(p.copy(rateKgPerWeek = rates[it])) }
+                        Segmented(rates.map { "$it kg/hf" }, rates.indexOf(p.rateKgPerWeek).coerceAtLeast(0)) { store.updateProfile(p.copy(rateKgPerWeek = rates[it])) }
                         Text(
-                            if (p.goal == GoalType.Lose) "Slow and steady keeps muscle. Your deficit never goes below 75% of maintenance or ${if (p.sex == Sex.Male) 1500 else 1200} kcal."
-                            else "A small surplus with enough protein builds muscle with less fat.",
+                            if (p.goal == GoalType.Lose) "Yavaş ve düzenli ilerlemek kas kaybını önler. Açık, günlük ihtiyacın %75'inin veya ${if (p.sex == Sex.Male) 1500 else 1200} kcal alt sınırının altına inmez."
+                            else "Yeterli proteinle küçük bir kalori fazlası, minimum yağlanma ile kas kazandırır.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
             item {
-                Card("Water") {
-                    Stepper("Daily goal", "${store.waterGoal} glasses", { store.waterGoal = (store.waterGoal - 1).coerceAtLeast(4); store.save() }, { store.waterGoal = (store.waterGoal + 1).coerceAtMost(14); store.save() })
+                val scope = rememberCoroutineScope()
+                var wish by remember { mutableStateOf("") }
+                var months by remember { mutableIntStateOf(3) }
+                var planning by remember { mutableStateOf(false) }
+                var planError by remember { mutableStateOf<String?>(null) }
+                var plan by remember { mutableStateOf<GoalPlan?>(null) }
+
+                val weightDiff = p.targetKg - p.weightKg
+                val absDiff = kotlin.math.abs(weightDiff)
+                val reqRatePerWeek = if (months > 0) absDiff / (months * 4.33f) else 0f
+                val reqKcalDelta = (reqRatePerWeek * 7700f / 7f).roundToInt()
+
+                Card("AI Hedef Planlayıcı") {
+                    Text(
+                        "Ne istediğini, nasıl yapmak istediğini ve kaç ayda ulaşmak istediğini yaz; gerçekçi süreyi ve günlük planı birlikte çıkaralım.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    PillTextField(
+                        value = wish,
+                        onValueChange = { wish = it },
+                        label = "Hedefin nedir?",
+                        placeholder = "Örn: Kilo alıp kaslanmak istiyorum, öğrenciyim, evde dambıl var",
+                        singleLine = false,
+                    )
+                    Text("İstenen süre", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 2, 3, 6, 12).forEach { m ->
+                            PillToggle("$m ay", months == m, { months = m })
+                        }
+                    }
+                    if (absDiff >= 0.5f) {
+                        val safe = reqRatePerWeek <= 1.0f
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (safe) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        ) {
+                            Text(
+                                if (safe) {
+                                    "Hesap: ${"%.1f".format(absDiff)} kg ${if (weightDiff > 0) "almak" else "vermek"} için $months ayda haftada ~${"%.2f".format(reqRatePerWeek)} kg (günlük ≈${if (weightDiff > 0) "+" else "-"}$reqKcalDelta kcal) gerekir."
+                                } else {
+                                    "Uyarı: $months ayda ${"%.1f".format(absDiff)} kg haftada ${"%.2f".format(reqRatePerWeek)} kg demek; bu hızlı ve zorlayıcı olabilir. Daha uzun süre önerilir."
+                                },
+                                Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (safe) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                    FilledTonalButton(
+                        enabled = !planning && wish.isNotBlank(),
+                        onClick = {
+                            if (store.apiKey.isBlank()) {
+                                planError = "Önce aşağıdaki Gemini AI bölümünden API anahtarını ekle."
+                                return@FilledTonalButton
+                            }
+                            planning = true
+                            planError = null
+                            scope.launch {
+                                try {
+                                    plan = GeminiClient(store.apiKey, store.model).planGoal(coachContext(store), wish.trim(), months)
+                                } catch (e: Exception) {
+                                    planError = e.message ?: "Plan oluşturulamadı."
+                                } finally {
+                                    planning = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (planning) "Plan hazırlanıyor…" else "Planımı oluştur")
+                    }
+                    planError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    plan?.let { gp ->
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Öneri: ${gp.goalType.label} · ${"%.2f".format(gp.weeklyRateKg)} kg/hf · ≈${"%.1f".format(gp.estimatedMonths)} ay",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                if (gp.feasibilityNote.isNotBlank()) Text(gp.feasibilityNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                if (gp.summary.isNotBlank()) Text(gp.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                if (gp.dailyAdvice.isNotBlank()) Text("Beslenme: ${gp.dailyAdvice}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (gp.workoutAdvice.isNotBlank()) Text("Antrenman: ${gp.workoutAdvice}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FilledTonalButton(
+                                    onClick = {
+                                        val snappedRate = listOf(0.25f, 0.5f, 0.75f).minByOrNull { kotlin.math.abs(it - gp.weeklyRateKg) } ?: 0.5f
+                                        store.updateProfile(p.copy(goal = gp.goalType, rateKgPerWeek = snappedRate))
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Önerilen hedefi uygula") }
+                            }
+                        }
+                    }
                 }
             }
             item {
-                Card("Appearance") {
-                    Segmented(listOf("System", "Light", "Dark"), store.themeMode) { store.themeMode = it; store.save() }
-                    Text("Color", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card("Su hedefi") {
+                    Stepper("Günlük hedef", "${store.waterGoal} bardak", { store.waterGoal = (store.waterGoal - 1).coerceAtLeast(4); store.save() }, { store.waterGoal = (store.waterGoal + 1).coerceAtMost(14); store.save() })
+                }
+            }
+            item {
+                Card("Görünüm") {
+                    Segmented(listOf("Sistem", "Açık", "Koyu"), store.themeMode) { store.themeMode = it; store.save() }
+                    Text("Tema rengi", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         (listOf(-1 to wallpaper) + accents.mapIndexed { i, c -> i to c }).forEach { (i, c) ->
                             val selected = i == store.seedIndex
@@ -371,11 +476,11 @@ fun GoalsScreen(store: DietStore) {
                                     .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
                                     .clickable { store.seedIndex = i; store.save() },
                                 contentAlignment = Alignment.Center,
-                            ) { if (selected) Icon(Icons.Rounded.Check, "Selected", tint = Color.White, modifier = Modifier.size(20.dp)) }
+                            ) { if (selected) Icon(Icons.Rounded.Check, "Seçili", tint = Color.White, modifier = Modifier.size(20.dp)) }
                         }
                     }
                     Text(
-                        if (store.seedIndex == -1) "Material You: using your wallpaper's colors" else "Custom accent",
+                        if (store.seedIndex == -1) "Material You: duvar kâğıdının renkleri kullanılıyor" else "Özel vurgu rengi",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -392,13 +497,13 @@ fun GoalsScreen(store: DietStore) {
                 }
 
                 Card("Gemini AI") {
-                    Text("Engine mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Segmented(listOf("Hybrid", "Nano", "Cloud"), store.aiMode) { store.aiMode = it; store.save() }
+                    Text("Çalışma modu", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Segmented(listOf("Hibrit", "Nano", "Bulut"), store.aiMode) { store.aiMode = it; store.save() }
                     Text(
                         when (store.aiMode) {
-                            1 -> "Uses your phone's on-device NPU (Gemini Nano) exclusively. Private and works offline."
-                            2 -> "Uses the Cloud Gemini API exclusively for the coach and meal scanner."
-                            else -> "Uses Cloud Gemini when online with a key, and falls back to on-device Gemini Nano offline or if a request fails."
+                            1 -> "Yalnızca cihaz içi NPU (Gemini Nano) kullanır. Gizlidir ve çevrimdışı çalışır."
+                            2 -> "Koç, tarif ve tarama için yalnızca Bulut Gemini API kullanır."
+                            else -> "Çevrimiçiyken Bulut Gemini kullanır; bağlantı yoksa veya hata olursa cihaz içi Nano'ya düşer."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -406,12 +511,12 @@ fun GoalsScreen(store: DietStore) {
 
                     val statusText = when {
                         nanoDetail.isNotBlank() -> nanoDetail
-                        nanoStatus == null -> "Checking Gemini Nano…"
+                        nanoStatus == null -> "Gemini Nano kontrol ediliyor…"
                         else -> nanoStatus!!.label
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("On-device Gemini Nano (NPU)", style = MaterialTheme.typography.labelLarge)
+                            Text("Cihaz içi Gemini Nano (NPU)", style = MaterialTheme.typography.labelLarge)
                             Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (nanoStatus == NanoClient.Availability.Downloadable && !downloading) {
@@ -422,36 +527,46 @@ fun GoalsScreen(store: DietStore) {
                                     nanoStatus = if (ok) NanoClient.Availability.Available else NanoClient.status()
                                     downloading = false
                                 }
-                            }) { Text("Download") }
+                            }) { Text("İndir") }
                         }
                     }
 
-                    Text("Cloud API key (stored only on this device). Never share your key in chats or public repos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Bulut API anahtarı (yalnızca bu cihazda saklanır). Anahtarını asla sohbetlerde veya repolarda paylaşma.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     PillTextField(
                         value = store.apiKey,
                         onValueChange = { store.apiKey = it.trim(); store.save() },
-                        label = "API key",
+                        label = "API anahtarı",
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
+                    Text("Model hızı", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "Hızlı · 3.5 Flash-Lite" to "gemini-3.5-flash-lite",
+                            "Dengeli · 3.6 Flash" to "gemini-3.6-flash",
+                            "Güçlü · 4 Hydrogen" to "gemini-4-hydrogen",
+                        ).forEach { (label, id) ->
+                            PillToggle(label, store.model == id, { store.model = id; store.save() })
+                        }
+                    }
                     PillTextField(
                         value = store.model,
                         onValueChange = { store.model = it.trim(); store.save() },
-                        label = "Cloud model (default: gemini-4-hydrogen)",
+                        label = "Bulut model (önerilen: gemini-3.5-flash-lite)",
                     )
                 }
             }
             item {
-                Card("Food preferences & allergies") {
+                Card("Yemek tercihleri & alerjiler") {
                     Text(
-                        "Used to flag matching foods when logging and to steer your AI coach and recipes safely.",
+                        "Kayıt sırasında uyarı göstermek ve AI koç ile tarifleri güvenle yönlendirmek için kullanılır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DietaryOptions.forEach { opt ->
                             PillToggle(
-                                label = opt,
+                                label = dietaryLabel(opt),
                                 selected = opt in store.allergies,
                                 onClick = { store.toggleAllergy(opt) },
                             )
@@ -460,28 +575,28 @@ fun GoalsScreen(store: DietStore) {
                     PillTextField(
                         value = store.likedFoods,
                         onValueChange = { store.likedFoods = it; store.save() },
-                        label = "Foods & cuisines you like",
-                        placeholder = "e.g. menemen, chicken, yogurt, Turkish dishes",
+                        label = "Sevdiğin yemekler & mutfak",
+                        placeholder = "Örn: menemen, tavuk, yoğurt, Türk ev yemekleri",
                     )
                     PillTextField(
                         value = store.dislikedFoods,
                         onValueChange = { store.dislikedFoods = it; store.save() },
-                        label = "Foods you dislike / avoid",
-                        placeholder = "e.g. eggplant, liver, okra",
+                        label = "Sevmediğin / kaçındığın yemekler",
+                        placeholder = "Örn: patlıcan, ciğer, bamya",
                     )
                 }
             }
             item {
-                Card("Training & equipment") {
+                Card("Antrenman & ekipmanlar") {
                     Text(
-                        "Synced with the Workout tab so your Coach suggests matching exercises, sets and reps.",
+                        "Antrenman sekmesiyle senkronizedir; Koç bu ekipmanlara uygun hareket, set ve tekrar önerir.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         EquipmentOptions.forEach { opt ->
                             PillToggle(
-                                label = opt,
+                                label = equipmentLabel(opt),
                                 selected = opt in store.equipment,
                                 onClick = { store.toggleEquipment(opt) },
                             )
@@ -506,27 +621,27 @@ fun GoalsScreen(store: DietStore) {
                         ReminderScheduler.sync(ctx, store.mealReminders, store.waterReminders, store.motivationReminders, store.motivationHour)
                     }
                 }
-                Card("Reminders & motivation") {
+                Card("Bildirimler & motivasyon") {
                     Text(
-                        "Daily notifications for meals, water, and motivation. Add the Nourish widget to your home screen for quick +1 water tracking.",
+                        "Öğün, su ve motivasyon için günlük hatırlatmalar. Hızlı +1 su takibi için ana ekrana Nourish widget'ını ekleyebilirsin.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Meal reminders (09:00 / 13:00 / 19:00)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("Öğün hatırlatıcıları (09:00 / 13:00 / 19:00)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(store.mealReminders, { store.mealReminders = it; store.save(); syncReminders() })
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Water reminder (11:30)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("Su hatırlatıcısı (11:30)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(store.waterReminders, { store.waterReminders = it; store.save(); syncReminders() })
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Daily motivation", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("Günlük motivasyon", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(store.motivationReminders, { store.motivationReminders = it; store.save(); syncReminders() })
                     }
                     if (store.motivationReminders) {
                         Stepper(
-                            "Motivation hour",
+                            "Motivasyon saati",
                             "%02d:00".format(store.motivationHour),
                             { store.motivationHour = (store.motivationHour - 1).coerceAtLeast(7); store.save(); syncReminders() },
                             { store.motivationHour = (store.motivationHour + 1).coerceAtMost(23); store.save(); syncReminders() },
@@ -536,29 +651,29 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 var confirmClear by remember { mutableStateOf(false) }
-                Card("Data") {
+                Card("Veriler") {
                     Text(
-                        "New installs start completely blank (no demo data). If you upgraded from an older build, clear the sample week below.",
+                        "Yeni kurulumlar demo veri olmadan tamamen boş başlar. Eski sürümden güncellediysen aşağıdaki butonla geçmişi temizleyebilirsin.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FilledTonalButton({ confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Clear logged meals & history")
+                        Text("Öğün ve geçmiş kayıtları temizle")
                     }
                     if (confirmClear) {
                         AlertDialog(
                             onDismissRequest = { confirmClear = false },
-                            title = { Text("Clear history?") },
-                            text = { Text("All meals, water, weights, and workouts will be removed. Your profile, preferences, equipment, and API key stay safe.") },
-                            confirmButton = { TextButton({ store.clearHistory(); confirmClear = false }) { Text("Clear") } },
-                            dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
+                            title = { Text("Geçmiş temizlensin mi?") },
+                            text = { Text("Tüm öğün, su, kilo ve antrenman kayıtları silinir. Profilin, tercihlerin, ekipmanların ve API anahtarın korunur.") },
+                            confirmButton = { TextButton({ store.clearHistory(); confirmClear = false }) { Text("Temizle") } },
+                            dismissButton = { TextButton({ confirmClear = false }) { Text("İptal") } },
                         )
                     }
                 }
             }
             item {
                 Text(
-                    "Nourish v2.2 (build 15)",
+                    "Nourish v2.3 (build 16)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -585,8 +700,8 @@ private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: (
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
-        FilledTonalIconButton(onMinus) { Icon(Icons.Rounded.Remove, "Less $label") }
-        FilledTonalIconButton(onPlus) { Icon(Icons.Rounded.Add, "More $label") }
+        FilledTonalIconButton(onMinus) { Icon(Icons.Rounded.Remove, "Azalt $label") }
+        FilledTonalIconButton(onPlus) { Icon(Icons.Rounded.Add, "Artır $label") }
     }
 }
 

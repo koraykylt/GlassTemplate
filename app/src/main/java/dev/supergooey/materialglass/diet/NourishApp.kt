@@ -88,7 +88,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 private enum class Tab(val label: String) {
-    Today("Today"), Workout("Workout"), Insights("Insights"), Coach("Coach"), Goals("Goals"),
+    Today("Bugün"), Workout("Antrenman"), Insights("Analiz"), Coach("Koç"), Goals("Hedefler"),
 }
 
 private sealed interface Overlay {
@@ -144,6 +144,7 @@ fun NourishApp(store: DietStore) {
             var needKey by remember { mutableStateOf(false) }
             val menu = remember { GlassRadialMenuState() }
             val coach = remember { CoachState() }
+            var coachDraft by remember { mutableStateOf("") }
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
 
@@ -189,9 +190,9 @@ fun NourishApp(store: DietStore) {
                 GlassRadialMenu(
                     state = menu,
                     items = listOf(
-                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Delete), "Delete") { (menu.sourceKey as? Long)?.let(store::remove) },
-                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.ContentCopy), "Duplicate") { (menu.sourceKey as? Long)?.let(store::duplicate) },
-                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Layers), "Double portion") { (menu.sourceKey as? Long)?.let(store::doublePortion) },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Delete), "Sil") { (menu.sourceKey as? Long)?.let(store::remove) },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.ContentCopy), "Çoğalt") { (menu.sourceKey as? Long)?.let(store::duplicate) },
+                        GlassRadialMenuItem(rememberVectorPainter(Icons.Rounded.Layers), "İki katına çıkar") { (menu.sourceKey as? Long)?.let(store::doublePortion) },
                     ),
                 ) { key -> store.entries.firstOrNull { it.id == key }?.let { EntryRow(it) } }
 
@@ -199,6 +200,15 @@ fun NourishApp(store: DietStore) {
                     Overlay.None -> {
                         val exit = with(LocalDensity.current) { 140.dp.toPx() }
                         val slideAway = Modifier.offset { IntOffset(0, (menu.progress.value.coerceAtLeast(0f) * exit).roundToInt()) }
+                        if (tab == Tab.Coach) {
+                            CoachInputBar(
+                                store = store,
+                                coach = coach,
+                                draft = coachDraft,
+                                onDraftChange = { coachDraft = it },
+                                modifier = Modifier.align(Alignment.BottomCenter).then(slideAway),
+                            )
+                        }
                         GlassHorizontalFloatingToolbar(
                             showFab = false, onFabClick = {},
                             modifier = Modifier.align(Alignment.BottomCenter).then(slideAway)
@@ -223,15 +233,15 @@ fun NourishApp(store: DietStore) {
                                 modifier = Modifier.align(Alignment.BottomEnd).then(slideAway)
                                     .windowInsetsPadding(WindowInsets.navigationBars).padding(end = 16.dp, bottom = 96.dp),
                             ) {
-                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.VoiceLog }, { Text("Voice / quick log") }, { Icon(Icons.Rounded.Mic, null) })
-                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Barcode }, { Text("Scan barcode") }, { Icon(Icons.Rounded.QrCodeScanner, null) })
-                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.MealIdeas }, { Text("Meal & shake ideas") }, { Icon(Icons.Rounded.AutoAwesome, null) })
-                                GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Scan meal photo") }, { Icon(Icons.Rounded.PhotoCamera, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.VoiceLog }, { Text("Sesli / hızlı ekle") }, { Icon(Icons.Rounded.Mic, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Barcode }, { Text("Barkod okut") }, { Icon(Icons.Rounded.QrCodeScanner, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.MealIdeas }, { Text("Öğün & shake önerileri") }, { Icon(Icons.Rounded.AutoAwesome, null) })
+                                GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Fotoğraftan tara") }, { Icon(Icons.Rounded.PhotoCamera, null) })
                                 GlassFabMenuItem(
                                     { scanWith { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
-                                    { Text("From photos") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
+                                    { Text("Galeriden seç") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
                                 )
-                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add }, { Text("Search foods") }, { Icon(Icons.Rounded.Search, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Add }, { Text("Yemek ara") }, { Icon(Icons.Rounded.Search, null) })
                             }
                         }
                     }
@@ -249,10 +259,10 @@ fun NourishApp(store: DietStore) {
 
             if (needKey) AlertDialog(
                 onDismissRequest = { needKey = false },
-                title = { Text("Gemini API key needed") },
-                text = { Text("The meal scanner uses Gemini. Add your own key in Goals (free at aistudio.google.com/apikey).") },
-                confirmButton = { TextButton({ needKey = false; tab = Tab.Goals }) { Text("Open Goals") } },
-                dismissButton = { TextButton({ needKey = false }) { Text("Not now") } },
+                title = { Text("Gemini API anahtarı gerekli") },
+                text = { Text("Fotoğraftan yemek taramak için Gemini kullanılır. Kendi anahtarını Hedefler sekmesinden ekleyebilirsin (aistudio.google.com/apikey).") },
+                confirmButton = { TextButton({ needKey = false; tab = Tab.Goals }) { Text("Hedefleri aç") } },
+                dismissButton = { TextButton({ needKey = false }) { Text("Şimdi değil") } },
             )
         }
     }

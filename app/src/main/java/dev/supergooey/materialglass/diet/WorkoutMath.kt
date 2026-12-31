@@ -3,16 +3,16 @@ package dev.supergooey.materialglass.diet
 import kotlin.math.roundToInt
 
 enum class WorkoutIntensity(val label: String, val factor: Float) {
-    Light("Light", 0.82f),
-    Moderate("Moderate", 1.0f),
-    Vigorous("Vigorous", 1.25f),
+    Light("Hafif", 0.82f),
+    Moderate("Orta", 1.0f),
+    Vigorous("Yoğun", 1.25f),
 }
 
 enum class ExerciseCategory(val label: String) {
-    Strength("Strength"),
-    Cardio("Cardio"),
-    Sport("Sport"),
-    Mobility("Mobility"),
+    Strength("Güç"),
+    Cardio("Kardiyo"),
+    Sport("Spor"),
+    Mobility("Esneklik"),
 }
 
 /**
@@ -34,27 +34,27 @@ data class ExerciseType(
 )
 
 val ExerciseCatalog = listOf(
-    ExerciseType("strength_bw", "Bodyweight training", "💪", ExerciseCategory.Strength, 3.8f, isStrength = true, equipment = setOf("Bodyweight"), defaultMinutes = 30),
-    ExerciseType("strength_db", "Dumbbell workout", "🏋️", ExerciseCategory.Strength, 5.0f, isStrength = true, equipment = setOf("Dumbbells", "Bench", "Full gym"), defaultMinutes = 40),
-    ExerciseType("strength_bb", "Barbell / heavy lifting", "🏋️‍♂️", ExerciseCategory.Strength, 6.0f, isStrength = true, equipment = setOf("Barbell & rack", "Bench", "Full gym"), defaultMinutes = 45, defaultSets = 4, defaultReps = 8),
-    ExerciseType("kettlebell", "Kettlebell circuit", "🔔", ExerciseCategory.Strength, 6.5f, isStrength = true, equipment = setOf("Kettlebell"), defaultMinutes = 30),
-    ExerciseType("bands", "Resistance bands", "〰️", ExerciseCategory.Strength, 3.5f, isStrength = true, equipment = setOf("Resistance bands"), defaultMinutes = 30),
-    ExerciseType("pullups", "Pull-ups & calisthenics", "🤸", ExerciseCategory.Strength, 5.0f, isStrength = true, equipment = setOf("Pull-up bar", "Bodyweight"), defaultMinutes = 25),
-    ExerciseType("hiit", "HIIT / Circuit", "🔥", ExerciseCategory.Cardio, 8.0f, defaultMinutes = 25),
-    ExerciseType("walk_easy", "Walking (casual)", "🚶", ExerciseCategory.Cardio, 3.0f, equipment = setOf("Running / Walking", "Bodyweight"), defaultMinutes = 40),
-    ExerciseType("walk_brisk", "Brisk walking", "🚶‍♂️", ExerciseCategory.Cardio, 4.3f, equipment = setOf("Running / Walking", "Bodyweight"), defaultMinutes = 40),
-    ExerciseType("run_jog", "Running / jogging", "🏃", ExerciseCategory.Cardio, 9.8f, equipment = setOf("Running / Walking", "Full gym"), defaultMinutes = 30),
-    ExerciseType("cycling", "Cycling / bike", "🚴", ExerciseCategory.Cardio, 7.5f, equipment = setOf("Bike", "Full gym"), defaultMinutes = 35),
-    ExerciseType("jump_rope", "Jump rope", "🪢", ExerciseCategory.Cardio, 11.8f, defaultMinutes = 15),
-    ExerciseType("stairs", "Stair climber", "🪜", ExerciseCategory.Cardio, 9.0f, equipment = setOf("Full gym"), defaultMinutes = 25),
-    ExerciseType("elliptical", "Elliptical", "⚡", ExerciseCategory.Cardio, 5.0f, equipment = setOf("Full gym"), defaultMinutes = 30),
-    ExerciseType("rowing", "Rowing machine", "🚣", ExerciseCategory.Cardio, 7.0f, equipment = setOf("Full gym"), defaultMinutes = 25),
-    ExerciseType("swimming", "Swimming", "🏊", ExerciseCategory.Cardio, 6.0f, defaultMinutes = 30),
-    ExerciseType("football", "Football / soccer", "⚽", ExerciseCategory.Sport, 7.0f, defaultMinutes = 60),
-    ExerciseType("basketball", "Basketball", "🏀", ExerciseCategory.Sport, 6.5f, defaultMinutes = 45),
+    ExerciseType("strength_bw", "Vücut ağırlığı", "💪", ExerciseCategory.Strength, 3.8f, isStrength = true, equipment = setOf("Bodyweight"), defaultMinutes = 30),
+    ExerciseType("strength_db", "Dambıl antrenmanı", "🏋️", ExerciseCategory.Strength, 5.0f, isStrength = true, equipment = setOf("Dumbbells", "Bench", "Full gym"), defaultMinutes = 40),
+    ExerciseType("strength_bb", "Halter / ağır kaldırma", "🏋️‍♂️", ExerciseCategory.Strength, 6.0f, isStrength = true, equipment = setOf("Barbell & rack", "Bench", "Full gym"), defaultMinutes = 45, defaultSets = 4, defaultReps = 8),
+    ExerciseType("kettlebell", "Kettlebell devresi", "🔔", ExerciseCategory.Strength, 6.5f, isStrength = true, equipment = setOf("Kettlebell"), defaultMinutes = 30),
+    ExerciseType("bands", "Direnç bandı", "〰️", ExerciseCategory.Strength, 3.5f, isStrength = true, equipment = setOf("Resistance bands"), defaultMinutes = 30),
+    ExerciseType("pullups", "Barfiks & kalistenik", "🤸", ExerciseCategory.Strength, 5.0f, isStrength = true, equipment = setOf("Pull-up bar", "Bodyweight"), defaultMinutes = 25),
+    ExerciseType("hiit", "HIIT / Devre", "🔥", ExerciseCategory.Cardio, 8.0f, defaultMinutes = 25),
+    ExerciseType("walk_easy", "Yürüyüş (normal)", "🚶", ExerciseCategory.Cardio, 3.0f, equipment = setOf("Running / Walking", "Bodyweight"), defaultMinutes = 40),
+    ExerciseType("walk_brisk", "Tempolu yürüyüş", "🚶‍♂️", ExerciseCategory.Cardio, 4.3f, equipment = setOf("Running / Walking", "Bodyweight"), defaultMinutes = 40),
+    ExerciseType("run_jog", "Koşu", "🏃", ExerciseCategory.Cardio, 9.8f, equipment = setOf("Running / Walking", "Full gym"), defaultMinutes = 30),
+    ExerciseType("cycling", "Bisiklet", "🚴", ExerciseCategory.Cardio, 7.5f, equipment = setOf("Bike", "Full gym"), defaultMinutes = 35),
+    ExerciseType("jump_rope", "İp atlama", "🪢", ExerciseCategory.Cardio, 11.8f, defaultMinutes = 15),
+    ExerciseType("stairs", "Merdiven makinesi", "🪜", ExerciseCategory.Cardio, 9.0f, equipment = setOf("Full gym"), defaultMinutes = 25),
+    ExerciseType("elliptical", "Eliptik bisiklet", "⚡", ExerciseCategory.Cardio, 5.0f, equipment = setOf("Full gym"), defaultMinutes = 30),
+    ExerciseType("rowing", "Kürek makinesi", "🚣", ExerciseCategory.Cardio, 7.0f, equipment = setOf("Full gym"), defaultMinutes = 25),
+    ExerciseType("swimming", "Yüzme", "🏊", ExerciseCategory.Cardio, 6.0f, defaultMinutes = 30),
+    ExerciseType("football", "Futbol", "⚽", ExerciseCategory.Sport, 7.0f, defaultMinutes = 60),
+    ExerciseType("basketball", "Basketbol", "🏀", ExerciseCategory.Sport, 6.5f, defaultMinutes = 45),
     ExerciseType("pilates", "Pilates", "🧘", ExerciseCategory.Mobility, 3.0f, equipment = setOf("Bodyweight"), defaultMinutes = 40),
     ExerciseType("yoga", "Yoga", "🧘‍♀️", ExerciseCategory.Mobility, 2.5f, equipment = setOf("Bodyweight"), defaultMinutes = 35),
-    ExerciseType("stretching", "Stretching & mobility", "🌿", ExerciseCategory.Mobility, 2.3f, equipment = setOf("Bodyweight"), defaultMinutes = 20),
+    ExerciseType("stretching", "Esneme & mobilite", "🌿", ExerciseCategory.Mobility, 2.3f, equipment = setOf("Bodyweight"), defaultMinutes = 20),
 )
 
 data class WorkoutEstimate(

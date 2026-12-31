@@ -66,7 +66,7 @@ fun CalorieRing(eaten: Int, goal: Int, modifier: Modifier = Modifier, diameter: 
                 color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                if (over) "kcal over" else "kcal left",
+                if (over) "kcal fazla" else "kcal kaldı",
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -104,7 +104,7 @@ fun EntryRow(entry: Entry, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 val ai = if (entry.source == "ai") " · AI" else ""
-                Text("${entry.grams.toInt()} g · P ${entry.p.toInt()}  C ${entry.c.toInt()}  F ${entry.f.toInt()}$ai", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${entry.grams.toInt()} g · P ${entry.p.toInt()}  K ${entry.c.toInt()}  Y ${entry.f.toInt()}$ai", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("${Math.round(entry.kcal)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

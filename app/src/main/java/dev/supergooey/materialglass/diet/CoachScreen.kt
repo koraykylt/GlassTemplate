@@ -106,12 +106,12 @@ class CoachState {
                 when (store.aiMode) {
                     1 -> {
                         val reply = NanoClient.chat(context, question, history)
-                        messages += ChatMsg(false, reply, source = "On-device · Gemini Nano")
+                        messages += ChatMsg(false, reply, source = "Cihaz içi · Gemini Nano")
                     }
                     2 -> {
                         val (reply, id) = GeminiClient(store.apiKey, store.model).chat(context, question, previousId)
                         previousId = id ?: previousId
-                        messages += ChatMsg(false, reply, source = "Cloud · ${store.model}")
+                        messages += ChatMsg(false, reply, source = "Bulut · ${store.model}")
                     }
                     else -> {
                         // Hybrid: Cloud first when a key is set, automatic on-device Nano fallback.
@@ -119,26 +119,26 @@ class CoachState {
                             try {
                                 val (reply, id) = GeminiClient(store.apiKey, store.model).chat(context, question, previousId)
                                 previousId = id ?: previousId
-                                messages += ChatMsg(false, reply, source = "Cloud · ${store.model}")
+                                messages += ChatMsg(false, reply, source = "Bulut · ${store.model}")
                             } catch (cloudErr: Exception) {
                                 if (cloudErr is CancellationException) throw cloudErr
                                 if (NanoClient.status() == NanoClient.Availability.Available) {
                                     val reply = NanoClient.chat(context, question, history)
-                                    messages += ChatMsg(false, reply, source = "Offline fallback · Gemini Nano")
+                                    messages += ChatMsg(false, reply, source = "Çevrimdışı yedek · Gemini Nano")
                                 } else {
                                     throw cloudErr
                                 }
                             }
                         } else {
                             val reply = NanoClient.chat(context, question, history)
-                            messages += ChatMsg(false, reply, source = "On-device · Gemini Nano")
+                            messages += ChatMsg(false, reply, source = "Cihaz içi · Gemini Nano")
                         }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val detail = e.message?.takeIf { it.isNotBlank() } ?: "${e::class.java.simpleName} (no message)"
+                val detail = e.message?.takeIf { it.isNotBlank() } ?: "${e::class.java.simpleName} (hata detayı yok)"
                 messages += ChatMsg(false, detail, error = true)
             } finally {
                 loading = false
@@ -148,29 +148,19 @@ class CoachState {
 }
 
 private val Suggestions = listOf(
-    "What should I eat next?",
-    "Workout & sets with my equipment",
-    "Turkish dinner safe for my diet",
-    "Lighter Turkish breakfast options",
-    "High-protein snack ideas",
-    "How am I doing this week?",
+    "Bir sonraki öğünde ne yemeliyim?",
+    "Ekipmanlarıma göre antrenman & set öner",
+    "Diyetime uygun akşam yemeği",
+    "Hafif Türk kahvaltısı önerileri",
+    "Yüksek proteinli ara öğün fikirleri",
+    "Bu hafta nasıl gidiyorum?",
 )
 
 @Composable
 fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf("") }
-    val density = LocalDensity.current
-    val ime = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-    val nav = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    // Floating toolbar sits at nav + 16.dp with ContainerHeight (80.dp) -> top is nav + 96.dp.
-    // Using maxOf keeps the bar smoothly riding down with the keyboard and resting cleanly
-    // above the toolbar without ever dropping behind it.
-    val toolbarTop = nav + 16.dp + GlassFloatingToolbarDefaults.ContainerHeight + 4.dp
-    val inputBottom = maxOf(ime + 8.dp, toolbarTop)
-    val canSend = draft.isNotBlank() && !coach.loading
 
-    CollapsingScreen(title = "Coach", subtitle = "Advice from Gemini, built on your numbers", bottomClearance = 210.dp) { listState, padding ->
+    CollapsingScreen(title = "Koç", subtitle = "Gemini'den senin sayılarına göre öneriler", bottomClearance = 210.dp) { listState, padding ->
         Box(Modifier.fillMaxSize()) {
             val count = coach.messages.size
             LaunchedEffect(count, coach.loading) {
@@ -181,9 +171,9 @@ fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () 
                 if (store.apiKey.isBlank() && store.aiMode != 1) item("nokey") {
                     Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Connect Gemini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                            Text("Add your own Gemini API key in Goals to chat with your coach and scan meals.", color = MaterialTheme.colorScheme.onTertiaryContainer)
-                            FilledTonalButton(onOpenGoals) { Text("Open Goals") }
+                            Text("Gemini'yi bağla", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            Text("Koçunla sohbet etmek ve yemek taramak için Hedefler sekmesinden Gemini API anahtarını ekle.", color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            FilledTonalButton(onOpenGoals) { Text("Hedefleri aç") }
                         }
                     }
                 }
@@ -191,7 +181,7 @@ fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () 
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Avatar()
-                            Text("Hi! I can see your targets, today's meals and your week. Ask in English or Turkish.", style = MaterialTheme.typography.bodyLarge)
+                            Text("Selam! Hedeflerini, bugünkü öğünlerini ve haftanı görüyorum. İstediğini sorabilirsin.", style = MaterialTheme.typography.bodyLarge)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             Suggestions.forEach { s -> AssistChip({ coach.send(s, store, scope) }, { Text(s) }) }
@@ -205,52 +195,71 @@ fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () 
                     Box(Modifier.animateItem()) { NeuralThinkingCard(isNano = store.aiMode == 1) }
                 }
                 if (coach.messages.isNotEmpty() && !coach.loading) item("reset") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ coach.reset() }) { Text("New chat") } }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ coach.reset() }) { Text("Yeni sohbet") } }
                 }
             }
+        }
+    }
+}
 
-            // Floating liquid-glass input bar + matching glass send button.
-            Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = inputBottom)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .glass(
-                            cornerRadius = 32.dp,
-                            tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
-                            appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Medium),
-                        ),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    TextField(
-                        draft, { draft = it },
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        placeholder = { Text("Ask your coach") },
-                        maxLines = 3,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    )
-                }
-                GlassIconButton(
-                    onClick = { if (canSend) { coach.send(draft, store, scope); draft = "" } },
-                    size = GlassButtonSize.Medium,
-                    containerColor = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    tintAlpha = if (canSend) 0.52f else 0.22f,
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, "Send")
-                }
-            }
+/**
+ * Floating liquid-glass input bar rendered in NourishApp outside AnimatedContent
+ * so it disappears immediately when switching away from the Coach tab.
+ */
+@Composable
+internal fun GlassScope.CoachInputBar(
+    store: DietStore,
+    coach: CoachState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val ime = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    val nav = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val toolbarTop = nav + 16.dp + GlassFloatingToolbarDefaults.ContainerHeight + 4.dp
+    val inputBottom = maxOf(ime + 8.dp, toolbarTop)
+    val canSend = draft.isNotBlank() && !coach.loading
+
+    Row(
+        modifier
+            .padding(start = 16.dp, end = 16.dp, bottom = inputBottom)
+            .fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .glass(
+                    cornerRadius = 32.dp,
+                    tint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+                    appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Medium),
+                ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            TextField(
+                draft, onDraftChange,
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                placeholder = { Text("Koçuna sor") },
+                maxLines = 3,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+        }
+        GlassIconButton(
+            onClick = { if (canSend) { coach.send(draft, store, scope); onDraftChange("") } },
+            size = GlassButtonSize.Medium,
+            containerColor = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tintAlpha = if (canSend) 0.52f else 0.22f,
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.Send, "Gönder")
         }
     }
 }
@@ -305,8 +314,8 @@ private fun NeuralThinkingCard(isNano: Boolean) {
     )
 
     val statuses = remember(isNano) {
-        if (isNano) listOf("Thinking on your NPU…", "Checking your macros…", "Checking preferences…", "Building your reply…")
-        else listOf("Reasoning with Gemini…", "Checking your macros…", "Checking preferences…", "Crafting ideas…")
+        if (isNano) listOf("NPU üzerinde düşünülüyor…", "Makroların kontrol ediliyor…", "Tercihlerin kontrol ediliyor…", "Yanıtın hazırlanıyor…")
+        else listOf("Gemini ile hesaplanıyor…", "Makroların kontrol ediliyor…", "Tercihlerin kontrol ediliyor…", "Öneriler hazırlanıyor…")
     }
     var statusIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(statuses) {
