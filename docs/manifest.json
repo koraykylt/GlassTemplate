@@ -1,0 +1,24 @@
+{
+  "name": "Nourish",
+  "short_name": "Nourish",
+  "description": "Diyet, kalori, antrenman ve AI beslenme koçu",
+  "lang": "tr",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f8f5",
+  "theme_color": "#3d6b5e",
+  "icons": [
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
