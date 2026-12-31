@@ -20,6 +20,40 @@ data class ScanItem(
     val confidence: Float, val kcalAdjusted: Boolean,
 )
 
+/** One ingredient parsed from voice/text OR inside an AI meal recipe, always with a no-scale household measure. */
+data class ParsedIngredient(
+    val name: String,
+    val emoji: String,
+    val householdMeasure: String,
+    val grams: Float,
+    val kcal100: Float,
+    val p100: Float,
+    val c100: Float,
+    val f100: Float,
+    val adjusted: Boolean = false,
+) {
+    val kcal: Float get() = kcal100 * grams / 100f
+    val p: Float get() = p100 * grams / 100f
+    val c: Float get() = c100 * grams / 100f
+    val f: Float get() = f100 * grams / 100f
+}
+
+/** A detailed meal or shake recipe whose totals are ALWAYS calculated in-app from its reconciled ingredients. */
+data class MealRecipe(
+    val title: String,
+    val emoji: String,
+    val prepMinutes: Int,
+    val summary: String,
+    val ingredients: List<ParsedIngredient>,
+    val steps: List<String>,
+) {
+    val totalGrams: Float get() = ingredients.sumOf { it.grams.toDouble() }.toFloat()
+    val totalKcal: Float get() = ingredients.sumOf { it.kcal.toDouble() }.toFloat()
+    val totalP: Float get() = ingredients.sumOf { it.p.toDouble() }.toFloat()
+    val totalC: Float get() = ingredients.sumOf { it.c.toDouble() }.toFloat()
+    val totalF: Float get() = ingredients.sumOf { it.f.toDouble() }.toFloat()
+}
+
 fun Bitmap.toJpeg(quality: Int = 85): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
 /**
@@ -83,6 +117,151 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         if (previousId != null) body.put("previous_interaction_id", previousId)
         val res = post(body)
         return extractText(res).trim() to res.optString("id").takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Parses spoken or typed natural-language Turkish/English meal descriptions with NO kitchen scale
+     * (kaşık, bardak, kase, dilim, adet, avuç, göz kararı) into reconciled ingredients.
+     */
+    suspend fun parseMealText(description: String): Pair<List<ParsedIngredient>, String> {
+        val schema = JSONObject("""
+            {"type":"object","properties":{
+              "notes":{"type":"string"},
+              "items":{"type":"array","items":{"type":"object","properties":{
+                "name":{"type":"string"},
+                "emoji":{"type":"string"},
+                "household_measure":{"type":"string"},
+                "estimated_grams":{"type":"number"},
+                "kcal_per_100g":{"type":"number"},
+                "protein_g_per_100g":{"type":"number"},
+                "carbs_g_per_100g":{"type":"number"},
+                "fat_g_per_100g":{"type":"number"}
+              },"required":["name","emoji","household_measure","estimated_grams","kcal_per_100g","protein_g_per_100g","carbs_g_per_100g","fat_g_per_100g"]}}
+            },"required":["items","notes"]}
+        """.trimIndent())
+        val body = JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("system_instruction", HOUSEHOLD_PARSE_PROMPT)
+            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 1200))
+            .put("input", description)
+            .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
+        val text = extractText(post(body))
+        val json = try {
+            JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim())
+        } catch (_: Exception) {
+            throw GeminiException("Couldn't parse meal items. Try rephrasing.")
+        }
+        val items = parseIngredients(json.optJSONArray("items"))
+        return items to json.optString("notes")
+    }
+
+    /**
+     * Generates 3 detailed, student/Turkish-friendly meal or shake recipes using optional pantry ingredients.
+     * Each ingredient is returned per 100 g + household measure; the app computes exact totals.
+     */
+    suspend fun suggestRecipes(
+        context: String,
+        style: String,
+        pantry: String,
+        targetKcal: Int?,
+    ): List<MealRecipe> {
+        val schema = JSONObject("""
+            {"type":"object","properties":{
+              "recipes":{"type":"array","items":{"type":"object","properties":{
+                "title":{"type":"string"},
+                "emoji":{"type":"string"},
+                "prep_minutes":{"type":"integer"},
+                "summary":{"type":"string"},
+                "ingredients":{"type":"array","items":{"type":"object","properties":{
+                  "name":{"type":"string"},
+                  "emoji":{"type":"string"},
+                  "household_measure":{"type":"string"},
+                  "estimated_grams":{"type":"number"},
+                  "kcal_per_100g":{"type":"number"},
+                  "protein_g_per_100g":{"type":"number"},
+                  "carbs_g_per_100g":{"type":"number"},
+                  "fat_g_per_100g":{"type":"number"}
+                },"required":["name","emoji","household_measure","estimated_grams","kcal_per_100g","protein_g_per_100g","carbs_g_per_100g","fat_g_per_100g"]}},
+                "steps":{"type":"array","items":{"type":"string"}}
+              },"required":["title","emoji","prep_minutes","summary","ingredients","steps"]}}
+            },"required":["recipes"]}
+        """.trimIndent())
+        val req = buildString {
+            appendLine("Create 3 practical, delicious recipes for category: $style.")
+            if (pantry.isNotBlank()) appendLine("AVAILABLE INGREDIENTS AT HOME (prioritize these): $pantry")
+            if (targetKcal != null && targetKcal > 0) appendLine("Aim for around $targetKcal kcal per serving (within ~15%).")
+            appendLine("IMPORTANT: Always give household measures (yemek kaşığı, tatlı kaşığı, su bardağı, çay bardağı, kase, dilim, adet, avuç) because the user has NO kitchen scale.")
+            appendLine("Reply in Turkish if the pantry/input is in Turkish, otherwise concise clear Turkish/English matching the user.")
+        }
+        val body = JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("system_instruction", RECIPE_PROMPT + "\n\n" + context)
+            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 2800))
+            .put("input", req)
+            .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
+        val text = extractText(post(body))
+        val json = try {
+            JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim())
+        } catch (_: Exception) {
+            throw GeminiException("Couldn't read recipes from Gemini. Try again.")
+        }
+        val arr = json.optJSONArray("recipes") ?: JSONArray()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val title = o.optString("title").trim()
+            if (title.isBlank()) return@mapNotNull null
+            val ings = parseIngredients(o.optJSONArray("ingredients"))
+            val stepsArr = o.optJSONArray("steps") ?: JSONArray()
+            val steps = (0 until stepsArr.length()).mapNotNull { j -> stepsArr.optString(j).takeIf { it.isNotBlank() } }
+            MealRecipe(
+                title = title,
+                emoji = o.optString("emoji", "🍽️").ifBlank { "🍽️" }.take(4),
+                prepMinutes = o.optInt("prep_minutes", 10).coerceIn(1, 180),
+                summary = o.optString("summary"),
+                ingredients = ings,
+                steps = steps,
+            )
+        }
+    }
+
+    /** Reviews the user's real 7-day calorie, macro, workout & weight graph and returns concrete advice. */
+    suspend fun analyzeGraph(context: String): String {
+        val body = JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("system_instruction", TREND_PROMPT + "\n\n" + context)
+            .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 700))
+            .put("input", "Grafiğimi ve son 7 günlük verilerimi detaylı inceleyip bana kısa ve net öneriler ver.")
+        return extractText(post(body)).trim()
+    }
+
+    private fun parseIngredients(arr: JSONArray?): List<ParsedIngredient> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val name = o.optString("name").trim()
+            if (name.isBlank()) return@mapNotNull null
+            val grams = o.optDouble("estimated_grams", 0.0).toFloat().coerceIn(2f, 2000f)
+            val (v, adj) = Nutrition.reconcile(
+                o.optDouble("kcal_per_100g").toFloat(),
+                o.optDouble("protein_g_per_100g").toFloat(),
+                o.optDouble("carbs_g_per_100g").toFloat(),
+                o.optDouble("fat_g_per_100g").toFloat(),
+            )
+            ParsedIngredient(
+                name = name,
+                emoji = o.optString("emoji", "🍽️").ifBlank { "🍽️" }.take(4),
+                householdMeasure = o.optString("household_measure", "1 porsiyon").ifBlank { "1 porsiyon" },
+                grams = grams,
+                kcal100 = v[0],
+                p100 = v[1],
+                c100 = v[2],
+                f100 = v[3],
+                adjusted = adj,
+            )
+        }
     }
 
     private suspend fun post(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
@@ -157,6 +336,32 @@ Rules:
 - When you give a recipe: title, servings, ingredient list with grams, 4-6 short steps, then a per-serving line with kcal, protein, carbs and fat. Calculate the per-serving numbers carefully so they add up (kcal = 4*protein + 4*carbs + 9*fat, within a few percent).
 - Format with short markdown: ## headings, - bullets, **bold** for key numbers. No tables. Keep replies under about 250 words unless a recipe or workout needs more.
 - You are not a doctor. Never recommend crash diets or intake below the user's safe floor. For medical conditions, severe allergies, pregnancy, eating disorders or medication, suggest speaking to a professional."""
+
+        internal const val HOUSEHOLD_PARSE_PROMPT = """You are a careful Turkish & international dietitian's assistant.
+The user has NO kitchen scale and describes what they ate using spoken or typed household measures:
+- 1 yemek kaşığı (tbsp): olive oil/oil = 10-13 g, butter = 14 g, honey/peanut butter = 18-20 g, yogurt = 25 g, cooked rice/bulgur = 25 g, oats = 10 g.
+- 1 tatlı kaşığı (tsp): oil = 4-5 g, butter = 5 g, sugar/honey = 7 g.
+- 1 su bardağı (200 ml glass): milk/ayran = 200 g, oats = 80-90 g, cooked rice = 160 g, water = 0 kcal.
+- 1 çay bardağı (100 ml): tea = 100 g, milk = 100 g.
+- 1 kase (bowl): soup = 250-300 g, yogurt = 200 g, salad = 200-250 g.
+- 1 dilim: bread = 25-30 g, beyaz peynir = 30 g, kaşar = 25 g.
+- 1 adet: egg = 55 g, simit = 100 g, banana = 118 g, apple = 180 g, köfte = 30 g, lahmacun = 120 g.
+- 1 avuç: nuts = 25-30 g.
+- Göz kararı / az / orta / bol: infer realistic Turkish home portions without inflating or undercounting cooking fats.
+Return every distinct ingredient with its exact `household_measure`, `estimated_grams`, and physically consistent PER 100g nutrition (USDA / TürKomp reference; protein+carbs+fat <= 100g; kcal ≈ 4*p + 4*c + 9*f).
+notes: one short Turkish/English sentence flagging the main assumption (e.g. hidden oil or portion size)."""
+
+        internal const val RECIPE_PROMPT = """You are a careful nutritionist creating practical, affordable recipes (including shakes, student meals, and Turkish home cooking).
+Rules:
+- STRICTLY respect the user's allergies, intolerances (e.g. lactose intolerance), and disliked foods.
+- Every ingredient must have a realistic `household_measure` (yemek kaşığı, tatlı kaşığı, su bardağı, kase, dilim, adet, avuç — NO scale required!) AND accurate `estimated_grams`.
+- Return accurate PER 100g nutrition for each ingredient as prepared (dry oats vs cooked rice, oil/butter included!). The app itself will calculate the exact total kcal and macros from your per-100g values, so make every ingredient physically consistent (4*p + 4*c + 9*f ≈ kcal, p+c+f <= 100g).
+- Keep steps short, clear, and practical for a student kitchen (3-6 steps)."""
+
+        internal const val TREND_PROMPT = """You are Nourish Coach analyzing the user's REAL 7-day calorie, macro, workout, and weight graph.
+- Quote ONLY the exact numbers given below. Never invent missing days; if fewer than 3 days are logged, say so kindly and encourage logging consistently.
+- Identify 1 clear trend (e.g. hitting deficit/surplus, protein gap, weekend spike, workout consistency) and give 2-3 specific, actionable Turkish-friendly tips tailored to the user's goal, allergies, and equipment.
+- Keep it under 180 words with short markdown headings/bullets and **bold** numbers."""
     }
 }
 

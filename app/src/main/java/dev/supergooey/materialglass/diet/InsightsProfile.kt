@@ -146,6 +146,58 @@ fun InsightsScreen(store: DietStore) {
                     }
                 }
             }
+            item {
+                val scope = rememberCoroutineScope()
+                var analysis by remember { mutableStateOf<String?>(null) }
+                var analyzing by remember { mutableStateOf(false) }
+                var err by remember { mutableStateOf<String?>(null) }
+                Card("AI grafik analizi") {
+                    Text(
+                        "Grafik artık tamamen senin girdiğin gerçek değerlere göre çizilir. AI son 7 günü inceleyip öneri verir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        enabled = !analyzing,
+                        onClick = {
+                            analyzing = true
+                            err = null
+                            scope.launch {
+                                try {
+                                    val ctx = coachContext(store)
+                                    analysis = if (store.aiMode == 1 || (store.apiKey.isBlank() && store.aiMode == 0)) {
+                                        NanoClient.chat(ctx, "Son 7 günlük grafiğimi analiz edip 2-3 net öneri ver.", emptyList())
+                                    } else {
+                                        GeminiClient(store.apiKey, store.model).analyzeGraph(ctx)
+                                    }
+                                } catch (e: Exception) {
+                                    err = e.message ?: "Analiz alınamadı."
+                                } finally {
+                                    analyzing = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (analyzing) "İnceleniyor…" else "Grafiğimi AI ile analiz et")
+                    }
+                    err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    analysis?.let {
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        ) {
+                            Text(
+                                it.replace("**", "").replace("## ", ""),
+                                Modifier.padding(14.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -438,8 +490,75 @@ fun GoalsScreen(store: DietStore) {
                 }
             }
             item {
+                val ctx = LocalContext.current
+                val notifLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) {
+                    ReminderScheduler.sync(ctx, store.mealReminders, store.waterReminders, store.motivationReminders, store.motivationHour)
+                }
+                fun syncReminders() {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                        (store.mealReminders || store.waterReminders || store.motivationReminders)
+                    ) {
+                        notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        ReminderScheduler.sync(ctx, store.mealReminders, store.waterReminders, store.motivationReminders, store.motivationHour)
+                    }
+                }
+                Card("Reminders & motivation") {
+                    Text(
+                        "Daily notifications for meals, water, and motivation. Add the Nourish widget to your home screen for quick +1 water tracking.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Meal reminders (09:00 / 13:00 / 19:00)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(store.mealReminders, { store.mealReminders = it; store.save(); syncReminders() })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Water reminder (11:30)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(store.waterReminders, { store.waterReminders = it; store.save(); syncReminders() })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Daily motivation", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(store.motivationReminders, { store.motivationReminders = it; store.save(); syncReminders() })
+                    }
+                    if (store.motivationReminders) {
+                        Stepper(
+                            "Motivation hour",
+                            "%02d:00".format(store.motivationHour),
+                            { store.motivationHour = (store.motivationHour - 1).coerceAtLeast(7); store.save(); syncReminders() },
+                            { store.motivationHour = (store.motivationHour + 1).coerceAtMost(23); store.save(); syncReminders() },
+                        )
+                    }
+                }
+            }
+            item {
+                var confirmClear by remember { mutableStateOf(false) }
+                Card("Data") {
+                    Text(
+                        "New installs start completely blank (no demo data). If you upgraded from an older build, clear the sample week below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton({ confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Clear logged meals & history")
+                    }
+                    if (confirmClear) {
+                        AlertDialog(
+                            onDismissRequest = { confirmClear = false },
+                            title = { Text("Clear history?") },
+                            text = { Text("All meals, water, weights, and workouts will be removed. Your profile, preferences, equipment, and API key stay safe.") },
+                            confirmButton = { TextButton({ store.clearHistory(); confirmClear = false }) { Text("Clear") } },
+                            dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
+                        )
+                    }
+                }
+            }
+            item {
                 Text(
-                    "Nourish v2.1.1 (build 14)",
+                    "Nourish v2.2 (build 15)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

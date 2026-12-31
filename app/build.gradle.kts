@@ -16,8 +16,8 @@ android {
         applicationId = "app.nourish.diet"
         minSdk = 31
         targetSdk = 37
-        versionCode = 14
-        versionName = "2.1.1"
+        versionCode = 15
+        versionName = "2.2"
     }
 
     buildTypes {
@@ -58,6 +58,7 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.material.kolor)
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     debugImplementation(libs.androidx.ui.tooling)
 }

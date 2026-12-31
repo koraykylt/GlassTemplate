@@ -235,7 +235,8 @@ fun foodAllergenWarnings(food: Food, restrictions: Set<String>): List<String> {
 
 /** Diary, profile and settings: in memory, saved to SharedPreferences on every change. */
 class DietStore(context: Context) {
-    private val prefs = context.getSharedPreferences("nourish", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("nourish", Context.MODE_PRIVATE)
 
     val entries = mutableStateListOf<Entry>()
     val workouts = mutableStateListOf<WorkoutLog>()
@@ -251,6 +252,12 @@ class DietStore(context: Context) {
     var dislikedFoods by mutableStateOf("")
     /** Available sports equipment for AI workout & set/rep suggestions. */
     var equipment by mutableStateOf(setOf("Bodyweight"))
+
+    /** Notification reminders & motivation settings. */
+    var mealReminders by mutableStateOf(false)
+    var waterReminders by mutableStateOf(false)
+    var motivationReminders by mutableStateOf(false)
+    var motivationHour by mutableIntStateOf(20)
 
     /** -1 = Material You (the wallpaper's colors); otherwise an index into the fixed accents. */
     var seedIndex by mutableIntStateOf(-1)
@@ -268,7 +275,16 @@ class DietStore(context: Context) {
     init {
         val raw = prefs.getString("entries2", null)
         loadSettings()
-        if (raw == null) seed() else load(raw)
+        if (raw == null) save() else load(raw)
+    }
+
+    /** Clears all logged meals, water, weights, and workouts while keeping profile, preferences & API key. */
+    fun clearHistory() {
+        entries.clear()
+        workouts.clear()
+        water.clear()
+        weights.clear()
+        save()
     }
 
     fun addWorkout(
@@ -378,7 +394,12 @@ class DietStore(context: Context) {
                         .put("met", w.met.toDouble()).put("volumeKg", w.volumeKg.toDouble()))
                 }
             }.toString())
+            .putBoolean("mealReminders", mealReminders)
+            .putBoolean("waterReminders", waterReminders)
+            .putBoolean("motivationReminders", motivationReminders)
+            .putInt("motivationHour", motivationHour)
             .apply()
+        NourishWidgetProvider.updateAll(appContext)
     }
 
     private fun intPref(key: String, default: Int) = runCatching { prefs.getInt(key, default) }.getOrDefault(default)
@@ -410,6 +431,10 @@ class DietStore(context: Context) {
         likedFoods = stringPref("likedFoods", "")
         dislikedFoods = stringPref("dislikedFoods", "")
         equipment = stringSetPref("equipment", setOf("Bodyweight"))
+        mealReminders = boolPref("mealReminders", false)
+        waterReminders = boolPref("waterReminders", false)
+        motivationReminders = boolPref("motivationReminders", false)
+        motivationHour = intPref("motivationHour", 20).coerceIn(7, 23)
         seedIndex = intPref("seed", -1)
         themeMode = intPref("themeMode", 0)
         apiKey = stringPref("apiKey", "")

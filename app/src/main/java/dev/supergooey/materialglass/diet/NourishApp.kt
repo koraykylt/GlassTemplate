@@ -37,8 +37,10 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -92,6 +94,9 @@ private enum class Tab(val label: String) {
 private sealed interface Overlay {
     data object None : Overlay
     data object Add : Overlay
+    data object VoiceLog : Overlay
+    data object MealIdeas : Overlay
+    data object Barcode : Overlay
     class LogWorkout(val exercise: ExerciseType?) : Overlay
     class Scan(val bitmap: Bitmap, val jpeg: ByteArray) : Overlay
 }
@@ -218,7 +223,10 @@ fun NourishApp(store: DietStore) {
                                 modifier = Modifier.align(Alignment.BottomEnd).then(slideAway)
                                     .windowInsetsPadding(WindowInsets.navigationBars).padding(end = 16.dp, bottom = 96.dp),
                             ) {
-                                GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Scan with AI") }, { Icon(Icons.Rounded.PhotoCamera, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.VoiceLog }, { Text("Voice / quick log") }, { Icon(Icons.Rounded.Mic, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Barcode }, { Text("Scan barcode") }, { Icon(Icons.Rounded.QrCodeScanner, null) })
+                                GlassFabMenuItem({ fabOpen = false; overlay = Overlay.MealIdeas }, { Text("Meal & shake ideas") }, { Icon(Icons.Rounded.AutoAwesome, null) })
+                                GlassFabMenuItem({ scanWith { camera.launch(photoUri) } }, { Text("Scan meal photo") }, { Icon(Icons.Rounded.PhotoCamera, null) })
                                 GlassFabMenuItem(
                                     { scanWith { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
                                     { Text("From photos") }, { Icon(Icons.Rounded.PhotoLibrary, null) },
@@ -228,6 +236,9 @@ fun NourishApp(store: DietStore) {
                         }
                     }
                     Overlay.Add -> AddScreen(store, onClose = { overlay = Overlay.None })
+                    Overlay.VoiceLog -> VoiceLogScreen(store, onClose = { overlay = Overlay.None }, onOpenGoals = { overlay = Overlay.None; tab = Tab.Goals })
+                    Overlay.MealIdeas -> MealIdeasScreen(store, onClose = { overlay = Overlay.None }, onOpenGoals = { overlay = Overlay.None; tab = Tab.Goals })
+                    Overlay.Barcode -> BarcodeScreen(store, onClose = { overlay = Overlay.None })
                     is Overlay.LogWorkout -> LogWorkoutScreen(store, o.exercise, onClose = { overlay = Overlay.None })
                     is Overlay.Scan -> ScanScreen(
                         store, o.bitmap, o.jpeg, onClose = { overlay = Overlay.None },
