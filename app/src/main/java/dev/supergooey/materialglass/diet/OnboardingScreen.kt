@@ -72,7 +72,7 @@ fun OnboardingScreen(
 ) {
     var step by remember { mutableIntStateOf(0) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val totalSteps = 5
+    val totalSteps = 6
     val p = store.profile
     val t = store.targets
     val tr = Locale.forLanguageTag("tr-TR")
@@ -186,6 +186,16 @@ fun OnboardingScreen(
                         }
 
                         1 -> {
+                            Text("Vücut Hedef Şablonu", style = Flex.style(700f, 30f))
+                            Text(
+                                "Sağ üstteki Ön / Arka butonuyla iki tarafı ayrı inceleyip odaklanmak istediğin bölgeleri seçebilirsin.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            BodyMapCard(store = store, embedded = true)
+                        }
+
+                        2 -> {
                             Text("Beslenme & Alerjiler 🥗", style = Flex.style(700f, 30f))
                             Text(
                                 "Gluten, laktoz veya alerjilerini işaretle; yemek arama ve AI Koç önerileri buna kesinlikle uysun.",
@@ -213,7 +223,7 @@ fun OnboardingScreen(
                             )
                         }
 
-                        2 -> {
+                        3 -> {
                             Text("Sağlık & Vitaminler 💊", style = Flex.style(700f, 30f))
                             Text(
                                 "Bu bilgiler kalori hesabını tıbbi olarak değiştirmez; AI Koç'un sana daha güvenli ve bilinçli öneriler vermesini sağlar.",
@@ -246,7 +256,7 @@ fun OnboardingScreen(
                             }
                         }
 
-                        3 -> {
+                        4 -> {
                             Text("Döngü Takibi 🌙", style = Flex.style(700f, 30f))
                             Text(
                                 "İsteğe bağlıdır. Regl öncesi ve regl günlerindeki ödem (+0.5–1.5 kg) ile iştah değişimlerini tartıda yanlış yorumlamamak için AI Koç'a ve Analiz ekranına bilgi verir.",

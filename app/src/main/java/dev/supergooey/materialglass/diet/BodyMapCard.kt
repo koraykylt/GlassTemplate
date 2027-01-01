@@ -2,19 +2,30 @@
 
 package dev.supergooey.materialglass.diet
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FlipCameraAndroid
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,199 +41,207 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.R
+
+private data class ZoneHotspot(
+    val zone: String,
+    val x: Float,
+    val y: Float,
+    val w: Float,
+    val h: Float,
+)
+
+private val FrontHotspots = listOf(
+    ZoneHotspot("Omuz", 0.24f, 0.21f, 0.52f, 0.06f),
+    ZoneHotspot("Göğüs", 0.27f, 0.27f, 0.46f, 0.08f),
+    ZoneHotspot("Kol", 0.08f, 0.26f, 0.16f, 0.24f),
+    ZoneHotspot("Kol", 0.76f, 0.26f, 0.16f, 0.24f),
+    ZoneHotspot("Göbek / Karın", 0.32f, 0.355f, 0.36f, 0.095f),
+    ZoneHotspot("Bel", 0.26f, 0.415f, 0.48f, 0.055f),
+    ZoneHotspot("Bacak", 0.25f, 0.52f, 0.50f, 0.36f),
+)
+
+private val BackHotspots = listOf(
+    ZoneHotspot("Omuz", 0.24f, 0.21f, 0.52f, 0.06f),
+    ZoneHotspot("Sırt", 0.28f, 0.27f, 0.44f, 0.13f),
+    ZoneHotspot("Kol", 0.08f, 0.26f, 0.16f, 0.24f),
+    ZoneHotspot("Kol", 0.76f, 0.26f, 0.16f, 0.24f),
+    ZoneHotspot("Bel", 0.28f, 0.405f, 0.44f, 0.05f),
+    ZoneHotspot("Kalça", 0.24f, 0.455f, 0.52f, 0.09f),
+    ZoneHotspot("Bacak", 0.25f, 0.55f, 0.50f, 0.34f),
+)
 
 /**
- * Interactive minimalist female/male body silhouette divided into tappable zones.
- * Lets the user assign goals per zone (e.g. "Bel -> İnceltme", "Omuz -> Kas kazanımı / Genişletme").
+ * Interactive body silhouette card using the real anatomical front/back illustrations,
+ * with a compact top-right Ön/Arka flip button and per-zone goal assignment.
  */
 @Composable
-fun BodyMapCard(store: DietStore) {
+fun BodyMapCard(
+    store: DietStore,
+    embedded: Boolean = false,
+) {
     val isFemale = store.profile.sex == Sex.Female
+    var isBack by remember { mutableStateOf(false) }
     var selectedZone by remember { mutableStateOf<String?>(null) }
 
-    val baseColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val strokeColor = MaterialTheme.colorScheme.outlineVariant
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
 
-    fun goalColor(goal: String?): Color = when {
-        goal == null -> Color.Transparent
-        goal.contains("Kas") || goal.contains("Geniş") -> primary.copy(alpha = 0.72f)
-        goal.contains("Sıkı") -> secondary.copy(alpha = 0.72f)
-        else -> tertiary.copy(alpha = 0.76f)
+    val hotspots = if (isBack) BackHotspots else FrontHotspots
+    val visibleZones = remember(isBack) {
+        if (isBack) listOf("Omuz", "Sırt", "Kol", "Bel", "Kalça", "Bacak")
+        else listOf("Omuz", "Göğüs", "Kol", "Göbek / Karın", "Bel", "Bacak")
     }
 
-    Surface(
-        Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    val drawableRes = when {
+        isFemale && !isBack -> R.drawable.body_female_front
+        isFemale && isBack -> R.drawable.body_female_back
+        !isFemale && !isBack -> R.drawable.body_male_front
+        else -> R.drawable.body_male_back
+    }
+
+    fun goalColor(goal: String?): Color = when {
+        goal == null -> Color.Transparent
+        goal.contains("Kas") || goal.contains("Geniş") -> primary.copy(alpha = 0.42f)
+        goal.contains("Sıkı") -> secondary.copy(alpha = 0.42f)
+        else -> tertiary.copy(alpha = 0.46f)
+    }
+
+    val innerContent: @Composable () -> Unit = {
         Column(
-            Modifier.padding(20.dp),
+            Modifier.padding(if (embedded) 14.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "Vücut hedef şablonu",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Silüet üzerindeki bölgelere veya alttaki etiketlere dokunarak hedefini seç (${if (isFemale) "Kadın" else "Erkek"} silüeti). AI Koç antrenman önerilerini buna göre şekillendirir.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Box(
-                Modifier
-                    .width(190.dp)
-                    .height(310.dp)
-                    .pointerInput(isFemale) {
-                        detectTapGestures { offset ->
-                            val nx = offset.x / size.width
-                            val ny = offset.y / size.height
-                            selectedZone = hitTestZone(nx, ny, isFemale)
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.fillMaxWidth().height(310.dp)) {
-                    val w = size.width
-                    val h = size.height
-
-                    // Head
-                    drawCircle(baseColor, radius = w * 0.115f, center = Offset(w * 0.5f, h * 0.095f))
-                    drawCircle(strokeColor, radius = w * 0.115f, center = Offset(w * 0.5f, h * 0.095f), style = Stroke(2f))
-
-                    // Neck
-                    drawRoundRect(
-                        color = baseColor,
-                        topLeft = Offset(w * 0.445f, h * 0.16f),
-                        size = Size(w * 0.11f, h * 0.045f),
-                        cornerRadius = CornerRadius(10f, 10f),
+            if (!embedded) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Vücut hedef şablonu",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-
-                    // Torso silhouette (female hourglass vs male broader shoulders)
-                    val shW = if (isFemale) 0.23f else 0.27f
-                    val waistW = if (isFemale) 0.145f else 0.195f
-                    val hipW = if (isFemale) 0.23f else 0.195f
-                    val torsoPath = Path().apply {
-                        moveTo(w * (0.5f - shW), h * 0.205f)
-                        lineTo(w * (0.5f + shW), h * 0.205f)
-                        cubicTo(
-                            w * (0.5f + shW * 0.92f), h * 0.34f,
-                            w * (0.5f + waistW), h * 0.40f,
-                            w * (0.5f + waistW), h * 0.445f,
-                        )
-                        cubicTo(
-                            w * (0.5f + hipW * 1.04f), h * 0.50f,
-                            w * (0.5f + hipW), h * 0.56f,
-                            w * (0.5f + hipW * 0.90f), h * 0.60f,
-                        )
-                        lineTo(w * (0.5f - hipW * 0.90f), h * 0.60f)
-                        cubicTo(
-                            w * (0.5f - hipW), h * 0.56f,
-                            w * (0.5f - hipW * 1.04f), h * 0.50f,
-                            w * (0.5f - waistW), h * 0.445f,
-                        )
-                        cubicTo(
-                            w * (0.5f - waistW), h * 0.40f,
-                            w * (0.5f - shW * 0.92f), h * 0.34f,
-                            w * (0.5f - shW), h * 0.205f,
-                        )
-                        close()
-                    }
-                    drawPath(torsoPath, baseColor, style = Fill)
-                    drawPath(torsoPath, strokeColor, style = Stroke(2f))
-
-                    // Arms
-                    val armTopX = if (isFemale) 0.20f else 0.155f
-                    val armW = if (isFemale) 0.08f else 0.095f
-                    listOf(armTopX, 1f - armTopX - armW).forEach { ax ->
-                        drawRoundRect(
-                            color = baseColor,
-                            topLeft = Offset(w * ax, h * 0.215f),
-                            size = Size(w * armW, h * 0.33f),
-                            cornerRadius = CornerRadius(w * 0.045f, w * 0.045f),
-                        )
-                        drawRoundRect(
-                            color = strokeColor,
-                            topLeft = Offset(w * ax, h * 0.215f),
-                            size = Size(w * armW, h * 0.33f),
-                            cornerRadius = CornerRadius(w * 0.045f, w * 0.045f),
-                            style = Stroke(2f),
-                        )
-                    }
-
-                    // Legs
-                    val legW = if (isFemale) 0.155f else 0.155f
-                    listOf(0.5f - legW - 0.015f, 0.515f).forEach { lx ->
-                        drawRoundRect(
-                            color = baseColor,
-                            topLeft = Offset(w * lx, h * 0.585f),
-                            size = Size(w * legW, h * 0.365f),
-                            cornerRadius = CornerRadius(w * 0.065f, w * 0.065f),
-                        )
-                        drawRoundRect(
-                            color = strokeColor,
-                            topLeft = Offset(w * lx, h * 0.585f),
-                            size = Size(w * legW, h * 0.365f),
-                            cornerRadius = CornerRadius(w * 0.065f, w * 0.065f),
-                            style = Stroke(2f),
-                        )
-                    }
-
-                    // Interactive Zone Overlays
-                    fun drawZone(zone: String, rectTopLeft: Offset, rectSize: Size, radius: Float = 22f) {
-                        val goal = store.bodyFocus[zone]
-                        val isSel = selectedZone == zone
-                        if (goal != null) {
-                            drawRoundRect(goalColor(goal), rectTopLeft, rectSize, CornerRadius(radius, radius))
-                        }
-                        if (isSel) {
-                            drawRoundRect(primary, rectTopLeft, rectSize, CornerRadius(radius, radius), style = Stroke(4.5f))
-                        }
-                    }
-
-                    // Shoulders (Omuz)
-                    drawZone("Omuz", Offset(w * (0.5f - shW), h * 0.205f), Size(w * shW * 2, h * 0.055f))
-                    // Chest (Göğüs)
-                    drawZone("Göğüs", Offset(w * (0.5f - shW * 0.80f), h * 0.26f), Size(w * shW * 1.60f, h * 0.085f))
-                    // Arms (Kol)
-                    drawZone("Kol", Offset(w * armTopX, h * 0.255f), Size(w * armW, h * 0.21f))
-                    drawZone("Kol", Offset(w * (1f - armTopX - armW), h * 0.255f), Size(w * armW, h * 0.21f))
-                    // Back indicator dot on upper torso edge (Sırt)
-                    drawZone("Sırt", Offset(w * 0.43f, h * 0.275f), Size(w * 0.14f, h * 0.055f))
-                    // Belly / Abs (Göbek / Karın)
-                    drawZone("Göbek / Karın", Offset(w * (0.5f - waistW * 0.88f), h * 0.35f), Size(w * waistW * 1.76f, h * 0.085f))
-                    // Waist (Bel)
-                    drawZone("Bel", Offset(w * (0.5f - waistW * 1.05f), h * 0.435f), Size(w * waistW * 2.10f, h * 0.055f))
-                    // Hips / Glutes (Kalça)
-                    drawZone("Kalça", Offset(w * (0.5f - hipW * 0.96f), h * 0.495f), Size(w * hipW * 1.92f, h * 0.095f))
-                    // Legs (Bacak)
-                    drawZone("Bacak", Offset(w * (0.5f - legW - 0.015f), h * 0.595f), Size(w * legW, h * 0.34f))
-                    drawZone("Bacak", Offset(w * 0.515f, h * 0.595f), Size(w * legW, h * 0.34f))
+                    Text(
+                        "Bölgelere dokunarak hedefini belirle. Ön / Arka geçişiyle her iki tarafı ayrı seçebilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
-            // Quick zone chips
+            // Silhouette frame with small top-right Ön/Arka flip button
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = drawableRes,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "bodySide",
+                    ) { resId ->
+                        Box(
+                            Modifier
+                                .width(178.dp)
+                                .height(390.dp)
+                                .pointerInput(isBack) {
+                                    detectTapGestures { offset ->
+                                        val nx = offset.x / size.width
+                                        val ny = offset.y / size.height
+                                        val hit = hotspots.firstOrNull { z ->
+                                            nx in z.x..(z.x + z.w) && ny in z.y..(z.y + z.h)
+                                        }
+                                        selectedZone = hit?.zone
+                                    }
+                                },
+                        ) {
+                            Image(
+                                painter = painterResource(resId),
+                                contentDescription = if (isBack) "Vücut arka görünüm" else "Vücut ön görünüm",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Canvas(Modifier.fillMaxSize()) {
+                                val cw = size.width
+                                val ch = size.height
+                                hotspots.forEach { spot ->
+                                    val goal = store.bodyFocus[spot.zone]
+                                    val isSel = selectedZone == spot.zone
+                                    if (goal != null || isSel) {
+                                        val tl = Offset(cw * spot.x, ch * spot.y)
+                                        val sz = Size(cw * spot.w, ch * spot.h)
+                                        val rad = CornerRadius(sz.minDimension * 0.45f, sz.minDimension * 0.45f)
+                                        if (goal != null) {
+                                            drawRoundRect(goalColor(goal), tl, sz, rad)
+                                        }
+                                        if (isSel) {
+                                            drawRoundRect(primary, tl, sz, rad, style = Stroke(4f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Small Ön / Arka toggle button in top-right corner of the box
+                    Surface(
+                        onClick = { isBack = !isBack; selectedZone = null },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 12.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.FlipCameraAndroid,
+                                contentDescription = "Ön / Arka değiştir",
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                if (isBack) "Arka" else "Ön",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+
+                    // Subtle side label in top-left corner
+                    Text(
+                        if (isBack) "Arka görünüm" else "Ön görünüm",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 14.dp, top = 6.dp),
+                    )
+                }
+            }
+
+            // Quick zone chips for current side
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BodyZoneOptions.forEach { zone ->
+                visibleZones.forEach { zone ->
                     val goal = store.bodyFocus[zone]
                     val sel = selectedZone == zone
                     Surface(
@@ -245,7 +264,7 @@ fun BodyMapCard(store: DietStore) {
                 }
             }
 
-            // Goal picker for active zone
+            // Goal picker for selected zone
             selectedZone?.let { zone ->
                 val cur = store.bodyFocus[zone]
                 Surface(
@@ -279,9 +298,10 @@ fun BodyMapCard(store: DietStore) {
                 }
             }
 
-            // Active summary list
+            // Compact summary of all assigned zones (both front & back)
             if (store.bodyFocus.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Seçili hedefler", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     store.bodyFocus.forEach { (z, g) ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(z, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
@@ -292,18 +312,22 @@ fun BodyMapCard(store: DietStore) {
             }
         }
     }
-}
 
-private fun hitTestZone(nx: Float, ny: Float, isFemale: Boolean): String? {
-    val armTopX = if (isFemale) 0.28f else 0.25f
-    return when {
-        ny in 0.20f..0.26f && nx in 0.22f..0.78f -> "Omuz"
-        ny in 0.26f..0.35f && nx in armTopX..(1f - armTopX) -> "Göğüs"
-        ny in 0.25f..0.52f && (nx < armTopX || nx > 1f - armTopX) -> "Kol"
-        ny in 0.35f..0.435f && nx in 0.30f..0.70f -> "Göbek / Karın"
-        ny in 0.435f..0.495f && nx in 0.28f..0.72f -> "Bel"
-        ny in 0.495f..0.595f && nx in 0.26f..0.74f -> "Kalça"
-        ny in 0.595f..0.95f && nx in 0.28f..0.72f -> "Bacak"
-        else -> null
+    if (embedded) {
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            content = innerContent,
+        )
+    } else {
+        Surface(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            content = innerContent,
+        )
     }
 }
