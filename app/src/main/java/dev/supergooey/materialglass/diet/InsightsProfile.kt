@@ -343,7 +343,7 @@ private fun StatCard(label: String, value: String, unit: String, container: Colo
 // ---------------------------------------------------------------------------
 
 @Composable
-fun GoalsScreen(store: DietStore) {
+fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
     val p = store.profile
     val t = store.targets
     val context = LocalContext.current
@@ -860,8 +860,58 @@ fun GoalsScreen(store: DietStore) {
                 }
             }
             item {
+                BodyMapCard(store)
+            }
+            item {
+                Card("Sağlık, vitamin & döngü") {
+                    if (store.userName.isNotBlank()) {
+                        Text("Ad: ${store.userName}", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text("Özel durum / hastalık", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HealthConditionOptions.forEach { c ->
+                            PillToggle(c, c in store.healthConditions, { store.toggleHealthCondition(c) })
+                        }
+                    }
+                    PillTextField(
+                        value = store.healthNotes,
+                        onValueChange = { store.healthNotes = it; store.save() },
+                        label = "İlaçlar / notlar",
+                        placeholder = "Örn: demir ilacı, tiroid ilacı",
+                        singleLine = false,
+                    )
+                    Text("Günlük takip edilen vitamin/takviyeler", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SupplementOptions.forEach { s ->
+                            PillToggle(s, s in store.supplements, { store.toggleSupplementOption(s) })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Regl döngüsü takibi", style = MaterialTheme.typography.bodyMedium)
+                            val cy = store.cyclePhaseInfo(store.today)
+                            Text(
+                                if (cy != null) "${cy.emoji} ${cy.phaseName} (${cy.dayOfCycle}. gün)"
+                                else if (store.cycleEnabled) "Başlangıç tarihi seçmek için sihirbazı aç"
+                                else "Kapalı",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(store.cycleEnabled, {
+                            store.cycleEnabled = it
+                            if (it && store.lastPeriodStartDay == 0L) store.lastPeriodStartDay = store.today
+                            store.save()
+                        })
+                    }
+                    FilledTonalButton(onClick = onOpenOnboarding, modifier = Modifier.fillMaxWidth()) {
+                        Text("Kurulum sihirbazını tekrar aç")
+                    }
+                }
+            }
+            item {
                 Text(
-                    "Nourish v2.8 (build 21)",
+                    "Nourish v2.9 (build 22)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

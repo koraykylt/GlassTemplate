@@ -168,6 +168,7 @@ fun NourishApp(store: DietStore) {
             val coach = remember { CoachState() }
             var coachDraft by remember { mutableStateOf("") }
             var editingEntry by remember { mutableStateOf<Entry?>(null) }
+            var showOnboarding by remember { mutableStateOf(!store.onboardingDone) }
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
 
@@ -205,14 +206,15 @@ fun NourishApp(store: DietStore) {
                         Tab.Today -> TodayScreen(
                             store = store,
                             menu = menu,
-                            onSetup = { tab = Tab.Goals },
+                            onSetup = { showOnboarding = true },
                             onQuickAddMeal = { meal -> overlay = Overlay.Add(meal) },
                             onEditEntry = { entry -> editingEntry = entry },
+                            onAskCoach = { q -> tab = Tab.Coach; coach.send(q, store, scope) },
                         )
                         Tab.Workout -> WorkoutScreen(store, onLogWorkout = { ex -> overlay = Overlay.LogWorkout(ex) })
                         Tab.Insights -> InsightsScreen(store)
                         Tab.Coach -> CoachScreen(store, coach, onOpenGoals = { tab = Tab.Goals })
-                        Tab.Goals -> GoalsScreen(store)
+                        Tab.Goals -> GoalsScreen(store, onOpenOnboarding = { showOnboarding = true })
                     }
                 }
 
@@ -289,6 +291,9 @@ fun NourishApp(store: DietStore) {
                         store, o.bitmap, o.jpeg, onClose = { overlay = Overlay.None },
                         onRetake = { overlay = Overlay.None; scanWith { camera.launch(photoUri) } },
                     )
+                }
+                if (showOnboarding) {
+                    OnboardingScreen(store = store, onFinish = { showOnboarding = false })
                 }
             }
 

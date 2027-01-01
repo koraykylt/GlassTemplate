@@ -5,6 +5,7 @@ package dev.supergooey.materialglass.diet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ fun TodayScreen(
     onSetup: () -> Unit,
     onQuickAddMeal: (Meal) -> Unit,
     onEditEntry: (Entry) -> Unit,
+    onAskCoach: (String) -> Unit = {},
 ) {
     val activeDay = store.selectedDay
     val isToday = activeDay == store.today
@@ -80,12 +82,15 @@ fun TodayScreen(
     val goalKcal = store.effectiveTargetKcal(activeDay)
     val burned = store.burnedKcal(activeDay)
     val streak = store.streak()
+    val cycleInfo = store.cyclePhaseInfo(activeDay)
     val tr = Locale.forLanguageTag("tr-TR")
     val activeDate = LocalDate.ofEpochDay(activeDay)
     var showCalendar by remember { mutableStateOf(false) }
+    var showHunger by remember { mutableStateOf(false) }
 
+    val baseGreet = when (LocalTime.now().hour) { in 4..11 -> "Günaydın"; in 12..17 -> "Tünaydın"; else -> "İyi akşamlar" }
     val title = when {
-        isToday -> when (LocalTime.now().hour) { in 4..11 -> "Günaydın"; in 12..17 -> "Tünaydın"; else -> "İyi akşamlar" }
+        isToday -> if (store.userName.isNotBlank()) "$baseGreet, ${store.userName.trim()}" else baseGreet
         activeDay == store.today - 1 -> "Dün"
         else -> activeDate.format(DateTimeFormatter.ofPattern("d MMMM", tr))
     }
@@ -108,7 +113,7 @@ fun TodayScreen(
             item("summary") {
                 Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (streak > 0 || burned > 0) {
+                        if (streak > 0 || burned > 0 || cycleInfo != null) {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -120,6 +125,9 @@ fun TodayScreen(
                                     val bonus = (burned * store.exerciseCompensationPct / 100f).roundToInt()
                                     val sportText = if (store.eatBackExercise) "💪 +$bonus kcal (%${store.exerciseCompensationPct} spor)" else "💪 -$burned kcal spor"
                                     InfoBadge(sportText, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                if (cycleInfo != null) {
+                                    InfoBadge("${cycleInfo.emoji} ${cycleInfo.phaseName} (${cycleInfo.dayOfCycle}. gün)", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             }
                         }
@@ -137,7 +145,32 @@ fun TodayScreen(
                             MacroBar("Karb", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
                             MacroBar("Yağ", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                         }
+                        Surface(
+                            onClick = { showHunger = true },
+                            shape = CircleShape,
+                            color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                "🍽️ Kalorim doldu / Açım — öneri al",
+                                Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
+                }
+            }
+            if (showHunger) {
+                item("hunger_dialog_holder") {
+                    HungerHelperDialog(
+                        store = store,
+                        day = activeDay,
+                        remaining = goalKcal - eaten,
+                        cycleInfo = cycleInfo,
+                        onDismiss = { showHunger = false },
+                        onAskCoach = { q -> showHunger = false; onAskCoach(q) },
+                    )
                 }
             }
             item("water") { WaterCard(store, activeDay, Modifier.staggeredEntrance(1)) }
@@ -309,38 +342,40 @@ private fun DayStrip(
 @Composable
 private fun RoutineCard(store: DietStore, day: Long) {
     val haptics = rememberNourishHaptics()
-    val hasCreatine = store.hasCreatine(day)
     val cups = store.caffeine(day)
-    Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Surface(
-            onClick = { haptics.tick(); store.toggleCreatine(day) },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(24.dp),
-            color = if (hasCreatine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (store.supplements.isNotEmpty()) {
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (hasCreatine) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
-                else Text("💊", style = MaterialTheme.typography.titleSmall)
-                Column {
-                    Text("Kreatin", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Text(if (hasCreatine) "Alındı" else "Dokun", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                store.supplements.forEach { sup ->
+                    val taken = store.hasSupplement(sup, day)
+                    Surface(
+                        onClick = { haptics.tick(); store.toggleSupplement(sup, day) },
+                        shape = CircleShape,
+                        color = if (taken) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (taken) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                            else Text("💊", style = MaterialTheme.typography.labelLarge)
+                            Text(sup, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
         Surface(
-            modifier = Modifier.weight(1.2f),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Row(
-                Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -348,15 +383,87 @@ private fun RoutineCard(store: DietStore, day: Long) {
                     Text("☕ Kafein", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text("$cups fincan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(-1, day) }, modifier = Modifier.size(32.dp)) {
+                FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(-1, day) }, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Rounded.Remove, "Kafein azalt", modifier = Modifier.size(16.dp))
                 }
-                FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(1, day) }, modifier = Modifier.size(32.dp)) {
+                FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(1, day) }, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Rounded.Add, "Kafein artır", modifier = Modifier.size(16.dp))
                 }
             }
         }
     }
+}
+
+@Composable
+private fun HungerHelperDialog(
+    store: DietStore,
+    day: Long,
+    remaining: Int,
+    cycleInfo: CyclePhaseInfo?,
+    onDismiss: () -> Unit,
+    onAskCoach: (String) -> Unit,
+) {
+    val budget = store.weeklyCalorieBudget()
+    val restricts = store.allergies
+    val options = remember(restricts) {
+        HungerRescueFoods.filter { f ->
+            val noDairy = ("Lactose intolerant" in restricts || "Dairy-free" in restricts) && f.tags.contains("lactose")
+            val noEgg = "Egg allergy" in restricts && f.tags.contains("egg")
+            !noDairy && !noEgg
+        }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Açlık / Doymama Yardımcısı") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val advice = buildString {
+                    if (remaining > 0) append("Bugün hâlâ $remaining kcal alanın var. ")
+                    else append("Bugünkü hedefin doldu (${-remaining} kcal üstündesin). ")
+                    when {
+                        budget > 150 -> append("Haftalık bütçende +$budget kcal boşluk var; istersen ~150 kcal esneyebilirsin.")
+                        budget < -150 -> append("Haftalık bütçe sıkışık ($budget kcal); sıfır veya çok düşük kalorili hacimli seçenekler daha iyi.")
+                        else -> append("Haftalık dengen güzel; yüksek hacimli, düşük kalorili kurtarıcılara yönelebilirsin.")
+                    }
+                    if (cycleInfo != null && cycleInfo.extraKcalHint > 0) {
+                        append("\n\n${cycleInfo.emoji} ${cycleInfo.phaseName}: +${cycleInfo.extraKcalHint} kcal hormonal esneklik tamamen normal.")
+                    }
+                }
+                Text(advice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                options.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(item.emoji, style = MaterialTheme.typography.titleMedium)
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text("${item.kcal.roundToInt()} kcal · ${item.note}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = {
+                                store.addExact(item.name, item.emoji, item.grams, item.kcal, item.p, item.c, item.f, Meal.Snack, "rescue", day)
+                                onDismiss()
+                            }) { Text("+ Ekle") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onAskCoach("Bugün kalorim doldu (kalan $remaining kcal) ama hâlâ açım/doymadım. Alerjilerime ve evdeki imkanlara göre tok tutan en mantıklı çözüm ne?")
+            }) { Text("AI Koç'a sor") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Kapat") } },
+    )
 }
 
 @Composable

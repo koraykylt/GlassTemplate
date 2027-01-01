@@ -227,6 +227,76 @@ data class WorkoutLog(
     val volumeKg: Float = 0f,
 )
 
+val HealthConditionOptions = listOf(
+    "İnsülin direnci",
+    "Tiroid / Hipotiroid",
+    "PCOS",
+    "Reflü / Gastrit",
+    "Demir eksikliği",
+    "Yüksek kolesterol",
+    "Hipertansiyon",
+)
+
+val SupplementOptions = listOf(
+    "Kreatin",
+    "D Vitamini",
+    "B12",
+    "Demir",
+    "Magnezyum",
+    "Omega-3",
+    "Çinko",
+)
+
+data class CyclePhaseInfo(
+    val dayOfCycle: Int,
+    val phaseName: String,
+    val emoji: String,
+    val tip: String,
+    val extraKcalHint: Int,
+    val waterRetentionLikely: Boolean,
+)
+
+data class HungerRescue(
+    val name: String,
+    val emoji: String,
+    val grams: Float,
+    val kcal: Float,
+    val p: Float,
+    val c: Float,
+    val f: Float,
+    val note: String,
+    val tags: String = "",
+)
+
+val HungerRescueFoods = listOf(
+    HungerRescue("Maden suyu & limon", "🫧", 200f, 0f, 0f, 0f, 0f, "Sıfır kalori, mide hacmini doldurur", ""),
+    HungerRescue("Bitki çayı (rezene/yeşil çay)", "🍵", 250f, 2f, 0f, 0.4f, 0f, "Sıcak içecek açlık hissini bastırır", ""),
+    HungerRescue("Salatalık & domates tabağı", "🥒", 250f, 42f, 1.9f, 8.2f, 0.4f, "Yüksek su ve hacim, çok düşük kalori", ""),
+    HungerRescue("Ayran (1 bardak)", "🥛", 200f, 74f, 3.6f, 5.2f, 4.2f, "Hem sıvı hem protein desteği", "lactose dairy"),
+    HungerRescue("Haşlanmış yumurta (1 adet)", "🍳", 55f, 78f, 6.9f, 0.6f, 5.2f, "Uzun süre tok tutar", "egg"),
+    HungerRescue("Lor peyniri + salatalık", "🧀", 120f, 85f, 9.5f, 2.5f, 3.0f, "Hafif ve yüksek proteinli", "lactose dairy"),
+    HungerRescue("Çoban salata (yağsız)", "🥗", 250f, 55f, 2.4f, 10.5f, 0.6f, "Yüksek hacimli kurtarıcı", ""),
+    HungerRescue("Sade yoğurt (1 küçük kase)", "🥣", 150f, 92f, 5.3f, 7.0f, 5.0f, "Kremamsı ve tok tutucu", "lactose dairy"),
+)
+
+val BodyZoneOptions = listOf(
+    "Omuz",
+    "Göğüs",
+    "Sırt",
+    "Kol",
+    "Göbek / Karın",
+    "Bel",
+    "Kalça",
+    "Bacak",
+)
+
+val BodyGoalOptions = listOf(
+    "İnceltme",
+    "Yağ yakma",
+    "Sıkılaşma",
+    "Kas kazanımı / Genişletme",
+)
+
 /** Quick rule-based check so AddScreen warns when a food conflicts with saved allergies/intolerances. */
 fun foodAllergenWarnings(food: Food, restrictions: Set<String>): List<String> {
     if (restrictions.isEmpty()) return emptyList()
@@ -319,6 +389,27 @@ class DietStore(context: Context) {
     /** Currently viewed day on the Today tab (defaults to today). */
     var selectedDay by mutableStateOf(LocalDate.now().toEpochDay())
 
+    /** Personalization & Onboarding wizard (v2.9). */
+    var userName by mutableStateOf("")
+    var onboardingDone by mutableStateOf(false)
+    var healthConditions by mutableStateOf(setOf<String>())
+    var healthNotes by mutableStateOf("")
+    var supplements by mutableStateOf(setOf("Kreatin"))
+    val supplementDays = mutableStateMapOf<String, Boolean>()
+
+    /** Optional menstrual cycle tracking (informational + gentle flexibility, never overwrites base formula). */
+    var cycleEnabled by mutableStateOf(false)
+    var lastPeriodStartDay by mutableStateOf(0L)
+    var cycleLengthDays by mutableIntStateOf(28)
+
+    /** Body silhouette focus areas: zone name -> goal label. */
+    val bodyFocus = mutableStateMapOf<String, String>()
+
+    fun setBodyFocus(zone: String, goal: String?) {
+        if (goal.isNullOrBlank()) bodyFocus.remove(zone) else bodyFocus[zone] = goal
+        save()
+    }
+
     /** Food allergies, intolerances & diet style. */
     var allergies by mutableStateOf(setOf<String>())
     var likedFoods by mutableStateOf("")
@@ -348,6 +439,69 @@ class DietStore(context: Context) {
 
     val targets: Targets get() = Nutrition.targets(profile)
     val today: Long get() = LocalDate.now().toEpochDay()
+
+    fun toggleHealthCondition(item: String) {
+        healthConditions = if (item in healthConditions) healthConditions - item else healthConditions + item
+        save()
+    }
+
+    fun toggleSupplementOption(item: String) {
+        supplements = if (item in supplements) supplements - item else supplements + item
+        save()
+    }
+
+    fun hasSupplement(name: String, day: Long = selectedDay): Boolean =
+        if (name == "Kreatin") hasCreatine(day) else supplementDays["$day:$name"] == true
+
+    fun toggleSupplement(name: String, day: Long = selectedDay) {
+        if (name == "Kreatin") toggleCreatine(day)
+        else {
+            val k = "$day:$name"
+            supplementDays[k] = !(supplementDays[k] ?: false)
+            save()
+        }
+    }
+
+    fun cyclePhaseInfo(day: Long = selectedDay): CyclePhaseInfo? {
+        if (!cycleEnabled || lastPeriodStartDay <= 0L) return null
+        val len = cycleLengthDays.coerceIn(21, 40)
+        val rawDiff = day - lastPeriodStartDay
+        val d = (((rawDiff % len) + len) % len).toInt() + 1
+        return when {
+            d <= 5 -> CyclePhaseInfo(
+                dayOfCycle = d,
+                phaseName = "Regl dönemi",
+                emoji = "🩸",
+                tip = "Ödem kaynaklı +0.5–1.5 kg normaldir. Sıcak/demir & magnezyum ağırlıklı öğünler ve hafif yürüyüş/pilates iyi gelir.",
+                extraKcalHint = if (d <= 2) 120 else 0,
+                waterRetentionLikely = true,
+            )
+            d <= 13 -> CyclePhaseInfo(
+                dayOfCycle = d,
+                phaseName = "Foliküler faz",
+                emoji = "🌱",
+                tip = "Enerjin ve toparlanma kapasiten yüksektir; direnç antrenmanları ve düzenli kalori hedefi için ideal dönem.",
+                extraKcalHint = 0,
+                waterRetentionLikely = false,
+            )
+            d <= 16 -> CyclePhaseInfo(
+                dayOfCycle = d,
+                phaseName = "Yumurtlama",
+                emoji = "✨",
+                tip = "Enerji zirvededir. Yeterli protein ve su ile tempoyu koruyabilirsin.",
+                extraKcalHint = 0,
+                waterRetentionLikely = false,
+            )
+            else -> CyclePhaseInfo(
+                dayOfCycle = d,
+                phaseName = "Luteal faz (regl öncesi)",
+                emoji = "🌙",
+                tip = "İştah ve su tutumu artabilir (+0.5–1.5 kg ödem). Kompleks karbonhidrat, magnezyum ve +120 kcal esneklik rahatlatır.",
+                extraKcalHint = 120,
+                waterRetentionLikely = true,
+            )
+        }
+    }
 
     fun effectiveTargetKcal(day: Long = selectedDay): Int {
         val bonus = if (eatBackExercise) (burnedKcal(day) * exerciseCompensationPct / 100f).roundToInt() else 0
@@ -683,6 +837,16 @@ class DietStore(context: Context) {
             .putInt("exerciseCompensationPct", exerciseCompensationPct)
             .putString("workoutTimeHint", workoutTimeHint)
             .putString("coachMemory", coachMemory)
+            .putString("userName", userName)
+            .putBoolean("onboardingDone", onboardingDone)
+            .putString("healthConditions", JSONArray(healthConditions.toList()).toString())
+            .putString("healthNotes", healthNotes)
+            .putString("supplements", JSONArray(supplements.toList()).toString())
+            .putString("supplementDays", JSONObject().also { o -> supplementDays.forEach { (k, v) -> if (v) o.put(k, true) } }.toString())
+            .putBoolean("cycleEnabled", cycleEnabled)
+            .putLong("lastPeriodStartDay", lastPeriodStartDay)
+            .putInt("cycleLengthDays", cycleLengthDays)
+            .putString("bodyFocus", JSONObject().also { o -> bodyFocus.forEach { (k, v) -> o.put(k, v) } }.toString())
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
             .putFloat("customHue", customHue).putFloat("customSat", customSat).putInt("paletteStyleIndex", paletteStyleIndex)
             .putString("apiKey", apiKey).putString("model", model).putInt("aiMode", aiMode)
@@ -833,6 +997,24 @@ class DietStore(context: Context) {
         exerciseCompensationPct = intPref("exerciseCompensationPct", 75).coerceIn(25, 100)
         workoutTimeHint = stringPref("workoutTimeHint", "Esnek")
         coachMemory = stringPref("coachMemory", "")
+        userName = stringPref("userName", "")
+        onboardingDone = boolPref("onboardingDone", profileSet)
+        healthConditions = stringSetPref("healthConditions", emptySet())
+        healthNotes = stringPref("healthNotes", "")
+        supplements = stringSetPref("supplements", setOf("Kreatin"))
+        runCatching {
+            JSONObject(stringPref("supplementDays", "{}")).let { o ->
+                o.keys().forEach { k -> if (o.optBoolean(k, false)) supplementDays[k] = true }
+            }
+        }
+        cycleEnabled = boolPref("cycleEnabled", false)
+        lastPeriodStartDay = runCatching { prefs.getLong("lastPeriodStartDay", 0L) }.getOrDefault(0L)
+        cycleLengthDays = intPref("cycleLengthDays", 28).coerceIn(21, 40)
+        runCatching {
+            JSONObject(stringPref("bodyFocus", "{}")).let { o ->
+                o.keys().forEach { k -> o.optString(k).takeIf { it.isNotBlank() }?.let { bodyFocus[k] = it } }
+            }
+        }
         allergies = stringSetPref("allergies", emptySet())
         likedFoods = stringPref("likedFoods", "")
         dislikedFoods = stringPref("dislikedFoods", "")

@@ -704,6 +704,11 @@
     profile: { sex: 'Female', age: 22, heightCm: 165, weightKg: 60, targetKg: 56, activity: 'Light', goal: 'Lose', rateKgPerWeek: 0.5 },
     profileSet: false, waterGoal: 8,
     customFoods: [], creatineDays: [], caffeineCups: {},
+    userName: '', onboardingDone: false,
+    healthConditions: [], healthNotes: '',
+    supplements: ['Kreatin'], supplementDays: {},
+    cycleEnabled: false, lastPeriodStart: '', cycleLength: 28,
+    bodyFocus: {},
     allergies: [], likedFoods: '', dislikedFoods: '', equipment: ['Bodyweight'],
     themeMode: 0, accent: 'sage', customHue: 155, customSat: 58, customShadeShift: 35,
     apiKey: '', model: 'gemini-3.5-flash-lite',
@@ -712,6 +717,30 @@
     try { return Object.assign(defaultState(), JSON.parse(localStorage.getItem('nourish_web_v1') || '{}')); }
     catch { return defaultState(); }
   })();
+  if (state.profileSet && state.onboardingDone === undefined) state.onboardingDone = true;
+  const HEALTH_CONDS = ['İnsülin direnci','Tiroid / Hipotiroid','PCOS','Reflü / Gastrit','Demir eksikliği','Yüksek kolesterol','Hipertansiyon'];
+  const SUPP_OPTS = ['Kreatin','D Vitamini','B12','Demir','Magnezyum','Omega-3','Çinko'];
+  const HUNGER_RESCUE = [
+    { name: 'Maden suyu & limon', emoji: '🫧', g: 200, kcal: 0, p: 0, c: 0, f: 0, note: 'Sıfır kalori, mide hacmi', tags: '' },
+    { name: 'Bitki çayı (rezene/yeşil çay)', emoji: '🍵', g: 250, kcal: 2, p: 0, c: 0.4, f: 0, note: 'Sıcak içecek açlığı bastırır', tags: '' },
+    { name: 'Salatalık & domates tabağı', emoji: '🥒', g: 250, kcal: 42, p: 1.9, c: 8.2, f: 0.4, note: 'Yüksek hacim, düşük kcal', tags: '' },
+    { name: 'Ayran (1 bardak)', emoji: '🥛', g: 200, kcal: 74, p: 3.6, c: 5.2, f: 4.2, note: 'Sıvı + protein', tags: 'lactose' },
+    { name: 'Haşlanmış yumurta (1 adet)', emoji: '🍳', g: 55, kcal: 78, p: 6.9, c: 0.6, f: 5.2, note: 'Uzun süre tok tutar', tags: 'egg' },
+    { name: 'Lor peyniri + salatalık', emoji: '🧀', g: 120, kcal: 85, p: 9.5, c: 2.5, f: 3, note: 'Hafif ve proteinli', tags: 'lactose' },
+    { name: 'Sade yoğurt (1 küçük kase)', emoji: '🥣', g: 150, kcal: 92, p: 5.3, c: 7, f: 5, note: 'Kremamsı ve tok tutucu', tags: 'lactose' },
+  ];
+  function getCycleInfo() {
+    if (!state.cycleEnabled || !state.lastPeriodStart) return null;
+    const len = Math.max(21, Math.min(40, +state.cycleLength || 28));
+    const start = new Date(state.lastPeriodStart + 'T12:00:00');
+    const now = new Date(todayKey() + 'T12:00:00');
+    const diff = Math.round((now - start) / 86400000);
+    const d = (((diff % len) + len) % len) + 1;
+    if (d <= 5) return { day: d, name: 'Regl dönemi', emoji: '🩸', extra: d <= 2 ? 120 : 0, retention: true };
+    if (d <= 13) return { day: d, name: 'Foliküler faz', emoji: '🌱', extra: 0, retention: false };
+    if (d <= 16) return { day: d, name: 'Yumurtlama', emoji: '✨', extra: 0, retention: false };
+    return { day: d, name: 'Luteal faz (regl öncesi)', emoji: '🌙', extra: 120, retention: true };
+  }
   const save = () => localStorage.setItem('nourish_web_v1', JSON.stringify(state));
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -814,10 +843,16 @@
     const ca = r(today.reduce((s, e) => s + e.c, 0));
     const fa = r(today.reduce((s, e) => s + e.f, 0));
     const week = [-6,-5,-4,-3,-2,-1,0].map((d) => r(state.entries.filter((e) => e.day === dayKey(d)).reduce((s, e) => s + e.kcal, 0)));
+    const cy = getCycleInfo();
     return [
-      `KULLANICI (${state.profileSet ? 'profil ayarlı' : 'varsayılan profil'}): ${p.sex === 'Male' ? 'Erkek' : 'Kadın'}, ${p.age} yaş, ${p.heightCm} cm, ${p.weightKg} kg, hedef ${p.targetKg} kg, aktivite ${p.activity}, hedef ${p.goal} (${p.rateKgPerWeek} kg/hf)`,
+      `KULLANICI (${state.profileSet ? 'profil ayarlı' : 'varsayılan profil'}): ${state.userName ? state.userName + ', ' : ''}${p.sex === 'Male' ? 'Erkek' : 'Kadın'}, ${p.age} yaş, ${p.heightCm} cm, ${p.weightKg} kg, hedef ${p.targetKg} kg, aktivite ${p.activity}, hedef ${p.goal} (${p.rateKgPerWeek} kg/hf)`,
       `BMR ${t.bmr} kcal, TDEE ${t.tdee} kcal, günlük hedef ${t.kcal} kcal (P ${t.protein}g, K ${t.carbs}g, Y ${t.fat}g)`,
       state.allergies.length ? `ALERJİ / DİYET (MUTLAKA UY): ${state.allergies.join(', ')}` : '',
+      (state.healthConditions || []).length ? `SAĞLIK DURUMLARI (bilgi amaçlı, teşhis koyma): ${state.healthConditions.join(', ')}` : '',
+      state.healthNotes ? `İLAÇ / SAĞLIK NOTLARI (besin-ilaç etkileşimine dikkat et): ${state.healthNotes}` : '',
+      (state.supplements || []).length ? `TAKVİYELER: ${state.supplements.join(', ')}` : '',
+      cy ? `REGL DÖNGÜSÜ: ${cy.day}. gün (${cy.name}), ödem olasılığı: ${cy.retention ? 'evet' : 'hayır'}, esneklik: +${cy.extra} kcal` : '',
+      Object.keys(state.bodyFocus || {}).length ? `VÜCUT BÖLGE HEDEFLERİ: ${Object.entries(state.bodyFocus).map(([k,v])=>`${k}: ${v}`).join(', ')}` : '',
       state.likedFoods ? `SEVDİKLERİ: ${state.likedFoods}` : '',
       state.dislikedFoods ? `SEVMEDİKLERİ: ${state.dislikedFoods}` : '',
       state.equipment.length ? `EKİPMAN: ${state.equipment.join(', ')}` : '',
@@ -877,7 +912,8 @@
 
   function renderToday() {
     const h = new Date().getHours();
-    const greet = h >= 4 && h < 12 ? 'Günaydın' : h < 18 ? 'Tünaydın' : 'İyi akşamlar';
+    const baseGreet = h >= 4 && h < 12 ? 'Günaydın' : h < 18 ? 'Tünaydın' : 'İyi akşamlar';
+    const greet = state.userName ? `${baseGreet}, ${state.userName}` : baseGreet;
     const sub = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
     setHeader(greet, sub);
     const td = todayKey();
@@ -893,6 +929,7 @@
     const dash = circ * prog;
     const w = state.water[td] || 0;
     const mealCount = new Set(entries.map((e) => e.meal)).size;
+    const cy = getCycleInfo();
 
     let html = '';
     if (!state.profileSet) {
@@ -902,6 +939,7 @@
         <div class="small" style="color:inherit;opacity:.85">Kalori ve makro hedeflerin boyuna, kilona ve hedefine göre hesaplanır.</div></div></div></div>`;
     }
     html += `<div class="card" style="align-items:center">
+      ${cy ? `<div class="pill on" style="pointer-events:none">${cy.emoji} ${cy.name} (${cy.day}. gün)</div>` : ''}
       <div class="ring-wrap">
         <svg viewBox="0 0 200 200" width="200" height="200" style="transform:rotate(-90deg)">
           <circle cx="100" cy="100" r="82" fill="none" stroke="var(--surface-high)" stroke-width="20"/>
@@ -923,6 +961,7 @@
         <div class="macro-item"><div class="macro-lbl">Karb</div><div class="macro-track"><div class="macro-fill" style="width:${Math.min(100, ca/Math.max(1,t.carbs)*100)}%;background:var(--secondary)"></div></div><div class="macro-val">${ca} / ${t.carbs} g</div></div>
         <div class="macro-item"><div class="macro-lbl">Yağ</div><div class="macro-track"><div class="macro-fill" style="width:${Math.min(100, fa/Math.max(1,t.fat)*100)}%;background:var(--tertiary)"></div></div><div class="macro-val">${fa} / ${t.fat} g</div></div>
       </div>
+      <button class="pill ${t.kcal - eaten <= 250 ? 'on' : ''}" id="btnHunger">🍽️ Kalorim doldu / Açım — öneri al</button>
     </div>`;
 
     html += `<div class="card card-secondary">
@@ -930,20 +969,23 @@
         <div class="grow">
           <div style="font-weight:700;font-size:16px">Su</div>
           <div class="water-drops">${Array.from({length: state.waterGoal}, (_, i) => `<span class="${i < w ? '' : 'off'}">💧</span>`).join('')}</div>
-          <div class="small" style="color:inherit;opacity:.85">${w} / ${state.waterGoal} bardak</div>
+          <div class="small" style="color:inherit;opacity:.85">${w} / ${state.waterGoal} bardak (${w * 250} ml)</div>
         </div>
         <button class="icon-btn" data-water="-1">−</button>
         <button class="icon-btn" data-water="1">+</button>
       </div>
     </div>`;
 
-    const crOn = (state.creatineDays || []).includes(td);
+    const sups = state.supplements || ['Kreatin'];
     const caf = (state.caffeineCups || {})[td] || 0;
-    html += `<div class="card" style="padding:14px 16px">
-      <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="pill ${crOn ? 'on' : ''}" id="btnCreatine">${crOn ? '✓ ' : ''}💊 Kreatin</button>
-        <div class="grow"></div>
+    html += `<div class="card" style="padding:14px 16px;gap:10px">
+      ${sups.length ? `<div class="pills">${sups.map((s) => {
+        const on = s === 'Kreatin' ? (state.creatineDays || []).includes(td) : !!(state.supplementDays || {})[td + ':' + s];
+        return `<button class="pill ${on ? 'on' : ''}" data-sup="${esc(s)}">${on ? '✓ ' : '💊 '}${esc(s)}</button>`;
+      }).join('')}</div>` : ''}
+      <div class="row" style="gap:8px">
         <span class="small" style="font-weight:600">☕ Kafein: ${caf} fincan</span>
+        <div class="grow"></div>
         <button class="icon-btn" style="width:32px;height:32px;min-width:32px;font-size:16px" data-caf="-1">−</button>
         <button class="icon-btn" style="width:32px;height:32px;min-width:32px;font-size:16px" data-caf="1">+</button>
       </div>
@@ -973,16 +1015,24 @@
       }
     }
     content.innerHTML = html;
-    const sc = $('setupCard'); if (sc) sc.onclick = () => { activeTab = 'goals'; render(); };
+    const sc = $('setupCard'); if (sc) sc.onclick = () => openOnboardingOverlay();
+    const hb = $('btnHunger'); if (hb) hb.onclick = () => openHungerOverlay(t.kcal - eaten);
     content.querySelectorAll('[data-water]').forEach((b) => b.onclick = () => {
       state.water[td] = Math.max(0, Math.min(20, (state.water[td] || 0) + +b.dataset.water));
       save(); renderToday();
     });
-    const crBtn = $('btnCreatine'); if (crBtn) crBtn.onclick = () => {
-      state.creatineDays = state.creatineDays || [];
-      state.creatineDays = crOn ? state.creatineDays.filter((x) => x !== td) : [...state.creatineDays, td];
+    content.querySelectorAll('[data-sup]').forEach((b) => b.onclick = () => {
+      const s = b.dataset.sup;
+      if (s === 'Kreatin') {
+        state.creatineDays = state.creatineDays || [];
+        state.creatineDays = state.creatineDays.includes(td) ? state.creatineDays.filter((x) => x !== td) : [...state.creatineDays, td];
+      } else {
+        state.supplementDays = state.supplementDays || {};
+        const k = td + ':' + s;
+        state.supplementDays[k] = !state.supplementDays[k];
+      }
       save(); renderToday();
-    };
+    });
     content.querySelectorAll('[data-caf]').forEach((b) => b.onclick = () => {
       state.caffeineCups = state.caffeineCups || {};
       state.caffeineCups[td] = Math.max(0, Math.min(15, (state.caffeineCups[td] || 0) + +b.dataset.caf));
@@ -1293,6 +1343,49 @@
       <div class="field"><label>Sevmediğin yemekler</label><input id="dislikedIn" value="${esc(state.dislikedFoods)}" placeholder="Örn: patlıcan, bamya" /></div>
     </div>`;
 
+    const isFem = p.sex === 'Female';
+    const bZones = ['Omuz','Göğüs','Sırt','Kol','Göbek / Karın','Bel','Kalça','Bacak'];
+    const bGoals = ['İnceltme','Yağ yakma','Sıkılaşma','Kas kazanımı / Genişletme'];
+    const bf = state.bodyFocus || {};
+    const zColor = (z) => !bf[z] ? 'transparent' : (bf[z].includes('Kas') ? 'var(--primary)' : bf[z].includes('Sıkı') ? 'var(--secondary)' : 'var(--tertiary)');
+    html += `<div class="card" style="align-items:center"><div class="card-title" style="width:100%">Vücut hedef şablonu (${isFem ? 'Kadın' : 'Erkek'})</div>
+      <div class="small" style="width:100%">Bölgeye dokunup hedefini seç (ör. bel inceltme, göbek yağ yakma, omuz genişletme). AI Koç buna göre öneri verir.</div>
+      <svg viewBox="0 0 180 280" width="170" height="264" style="touch-action:manipulation">
+        <circle cx="90" cy="28" r="19" fill="var(--surface-high)" stroke="var(--text-muted)" stroke-opacity=".3"/>
+        <rect x="81" y="45" width="18" height="14" rx="6" fill="var(--surface-high)"/>
+        <path d="${isFem ? 'M50 58 L130 58 C126 95 114 110 114 124 C128 140 130 156 124 170 L56 170 C50 156 52 140 66 124 C66 110 54 95 50 58 Z' : 'M42 58 L138 58 C134 95 124 110 124 124 C126 140 126 156 122 170 L58 170 C54 156 54 140 56 124 C56 110 46 95 42 58 Z'}" fill="var(--surface-high)" stroke="var(--text-muted)" stroke-opacity=".3"/>
+        <rect x="${isFem?36:28}" y="61" width="${isFem?14:16}" height="88" rx="8" fill="var(--surface-high)" stroke="var(--text-muted)" stroke-opacity=".3"/>
+        <rect x="${isFem?130:136}" y="61" width="${isFem?14:16}" height="88" rx="8" fill="var(--surface-high)" stroke="var(--text-muted)" stroke-opacity=".3"/>
+        <rect x="61" y="166" width="26" height="100" rx="12" fill="var(--surface-high)" stroke="var(--text-muted)" stroke-opacity=".3"/>
+        <rect x="93" y="166" width="26" height="100" rx="12" fill="var(--surface-high)" stroke="var(--text-muted)" stroke-opacity=".3"/>
+        <rect data-bz="Omuz" x="${isFem?48:40}" y="58" width="${isFem?84:100}" height="18" rx="9" fill="${zColor('Omuz')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Göğüs" x="56" y="76" width="68" height="24" rx="10" fill="${zColor('Göğüs')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Kol" x="${isFem?36:28}" y="70" width="${isFem?14:16}" height="62" rx="7" fill="${zColor('Kol')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Kol" x="${isFem?130:136}" y="70" width="${isFem?14:16}" height="62" rx="7" fill="${zColor('Kol')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Göbek / Karın" x="62" y="100" width="56" height="24" rx="10" fill="${zColor('Göbek / Karın')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Bel" x="58" y="124" width="64" height="17" rx="8" fill="${zColor('Bel')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Kalça" x="52" y="142" width="76" height="27" rx="12" fill="${zColor('Kalça')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Bacak" x="61" y="170" width="26" height="90" rx="11" fill="${zColor('Bacak')}" fill-opacity=".68" style="cursor:pointer"/>
+        <rect data-bz="Bacak" x="93" y="170" width="26" height="90" rx="11" fill="${zColor('Bacak')}" fill-opacity=".68" style="cursor:pointer"/>
+      </svg>
+      <div class="pills" style="width:100%">${bZones.map((z)=>`<button class="pill ${bf[z]?'on':''}" data-bz="${esc(z)}">${esc(z)}${bf[z]?' · '+esc(bf[z].split(' /')[0]):''}</button>`).join('')}</div>
+      ${Object.keys(bf).length ? `<div class="small" style="width:100%">${Object.entries(bf).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join(' · ')}</div>` : ''}
+    </div>`;
+
+    html += `<div class="card"><div class="card-title">Sağlık, vitamin &amp; döngü</div>
+      <div class="field"><label>Adın</label><input id="uNameIn" value="${esc(state.userName)}" placeholder="Örn: Sude" /></div>
+      <div class="pills">${HEALTH_CONDS.map((c)=>`<button class="pill ${(state.healthConditions||[]).includes(c)?'on':''}" data-hc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="field"><label>İlaç / özel notlar</label><input id="hNotesIn" value="${esc(state.healthNotes)}" placeholder="Örn: demir ilacı, tiroid ilacı" /></div>
+      <div class="small" style="font-weight:600">Günlük vitamin / takviyeler</div>
+      <div class="pills">${SUPP_OPTS.map((s)=>`<button class="pill ${(state.supplements||[]).includes(s)?'on':''}" data-supopt="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      <div class="row">
+        <span class="small" style="font-weight:600">🌙 Regl döngüsü takibi</span>
+        <button class="pill ${state.cycleEnabled?'on':''}" id="btnToggleCycle">${state.cycleEnabled?'Açık':'Kapalı'}</button>
+      </div>
+      ${state.cycleEnabled ? `<div class="field"><label>Son regl başlangıcı</label><input id="lpIn" type="date" value="${esc(state.lastPeriodStart)}" /></div>` : ''}
+      <button class="btn btn-tonal btn-block" id="btnReopenOb">Kurulum sihirbazını tekrar aç</button>
+    </div>`;
+
     html += `<div class="card"><div class="card-title">Veriler &amp; yedekleme</div>
       <div class="small">Tüm öğün, su, kilo, antrenman ve özel yemek kayıtlarını JSON dosyası olarak yedekleyip geri yükleyebilirsin. API anahtarı güvenlik için yedeğe dahil edilmez.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -1302,7 +1395,7 @@
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
       <button class="btn btn-secondary btn-block" id="btnClear">Öğün ve geçmiş kayıtları temizle</button>
     </div>`;
-    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.8 · iPhone Safari için optimize edildi</div>`;
+    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9 · iPhone Safari için optimize edildi</div>`;
 
     content.innerHTML = html;
     content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; state.profileSet=true; save(); renderGoals(); });
@@ -1328,6 +1421,39 @@
     $('apiKeyInput').oninput = (e) => { state.apiKey = e.target.value.trim(); save(); };
     $('likedIn').oninput = (e) => { state.likedFoods = e.target.value; save(); };
     $('dislikedIn').oninput = (e) => { state.dislikedFoods = e.target.value; save(); };
+    $('uNameIn').oninput = (e) => { state.userName = e.target.value; save(); };
+    $('hNotesIn').oninput = (e) => { state.healthNotes = e.target.value; save(); };
+    content.querySelectorAll('[data-hc]').forEach((b)=>b.onclick=()=>{
+      const k=b.dataset.hc; state.healthConditions=state.healthConditions||[];
+      state.healthConditions=state.healthConditions.includes(k)?state.healthConditions.filter(x=>x!==k):[...state.healthConditions,k]; save(); renderGoals();
+    });
+    content.querySelectorAll('[data-supopt]').forEach((b)=>b.onclick=()=>{
+      const k=b.dataset.supopt; state.supplements=state.supplements||[];
+      state.supplements=state.supplements.includes(k)?state.supplements.filter(x=>x!==k):[...state.supplements,k]; save(); renderGoals();
+    });
+    $('btnToggleCycle').onclick = () => {
+      state.cycleEnabled = !state.cycleEnabled;
+      if (state.cycleEnabled && !state.lastPeriodStart) state.lastPeriodStart = todayKey();
+      save(); renderGoals();
+    };
+    const lp = $('lpIn'); if (lp) lp.onchange = (e) => { state.lastPeriodStart = e.target.value; save(); };
+    content.querySelectorAll('[data-bz]').forEach((el) => el.onclick = () => {
+      const z = el.dataset.bz;
+      const cur = (state.bodyFocus || {})[z] || '';
+      openOverlay(`${z} hedefi`,
+        `<div class="card"><div class="small">Bu bölge için ne hedeflemek istiyorsun?</div>
+          ${bGoals.map((g) => `<button class="btn ${cur===g?'btn-primary':'btn-secondary'} btn-block" data-pick-bg="${esc(g)}">${esc(g)}</button>`).join('')}
+          ${cur ? `<button class="btn btn-tonal btn-block" id="btnClrBg">Temizle</button>` : ''}
+        </div>`
+      );
+      overlayBody.querySelectorAll('[data-pick-bg]').forEach((b) => b.onclick = () => {
+        state.bodyFocus = state.bodyFocus || {};
+        state.bodyFocus[z] = b.dataset.pickBg;
+        save(); closeOverlay();
+      });
+      const cl = $('btnClrBg'); if (cl) cl.onclick = () => { delete state.bodyFocus[z]; save(); closeOverlay(); };
+    });
+    $('btnReopenOb').onclick = () => openOnboardingOverlay();
     $('btnExport').onclick = () => {
       const safe = Object.assign({ schemaVersion: 2, exportedAt: new Date().toISOString() }, state, { apiKey: '' });
       const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
@@ -1793,8 +1919,129 @@
     activeTab = b.dataset.tab; content.scrollTop = 0; render();
   });
 
+  function openHungerOverlay(remaining) {
+    const cy = getCycleInfo();
+    const al = state.allergies || [];
+    const list = HUNGER_RESCUE.filter((f) => {
+      if ((al.includes('Lactose intolerant') || al.includes('Dairy-free')) && f.tags.includes('lactose')) return false;
+      if (al.includes('Egg allergy') && f.tags.includes('egg')) return false;
+      return true;
+    });
+    openOverlay('Açlık / Doymama Yardımcısı',
+      `<div class="card card-tertiary">
+        <div style="font-size:14px">${remaining > 0 ? `Bugün hâlâ <b>${remaining} kcal</b> alanın var.` : `Bugünkü hedefin doldu (<b>${-remaining} kcal</b> üstündesin).`}</div>
+        ${cy && cy.extra > 0 ? `<div class="small" style="color:inherit;opacity:.9">${cy.emoji} ${cy.name}: +${cy.extra} kcal hormonal esneklik normaldir.</div>` : ''}
+        <div class="small" style="color:inherit;opacity:.85">Yüksek hacimli, düşük kalorili ve alerjilerine uygun seçenekler:</div>
+      </div>
+      ${list.map((x, i) => `<div class="card-row">
+        <div class="badge">${x.emoji}</div>
+        <div class="grow"><b>${esc(x.name)}</b><div class="small">${x.kcal} kcal · ${esc(x.note)}</div></div>
+        <button class="pill on" data-hr="${i}">+ Ekle</button>
+      </div>`).join('')}`,
+      `<button class="btn btn-primary btn-block" id="btnHungerCoach">✨ AI Koç'a sor</button>`
+    );
+    overlayBody.querySelectorAll('[data-hr]').forEach((b) => b.onclick = () => {
+      const x = list[+b.dataset.hr];
+      if (x) { addEntry({ meal: 'Snack', name: x.name, emoji: x.emoji, grams: x.g, kcal: x.kcal, p: x.p, c: x.c, f: x.f, source: 'rescue' }); closeOverlay(); }
+    });
+    $('btnHungerCoach').onclick = () => {
+      closeOverlay(); activeTab = 'coach'; render();
+      sendCoach(`Bugün kalorim doldu (kalan ${remaining} kcal) ama hâlâ açım/doymadım. Alerjilerime göre tok tutan en mantıklı çözüm ne?`);
+    };
+  }
+
+  function openOnboardingOverlay() {
+    let step = 0;
+    const finish = () => { state.onboardingDone = true; state.profileSet = true; save(); closeOverlay(); };
+    const draw = () => {
+      const p = state.profile, t = calcTargets(p);
+      let body = `<div style="display:flex;gap:6px;margin-bottom:8px">${[0,1,2,3,4].map(i=>`<div style="flex:1;height:6px;border-radius:99px;background:${i<=step?'var(--primary)':'var(--surface-high)'}"></div>`).join('')}</div>`;
+      if (step === 0) {
+        body += `<div class="card"><div class="card-title">1/5 · Hoş geldin &amp; Hedef</div>
+          <div class="field"><label>Adın (isteğe bağlı)</label><input id="obName" value="${esc(state.userName)}" placeholder="Örn: Sude"/></div>
+          <div class="seg"><button class="${p.sex==='Female'?'on':''}" data-obs="Female">Kadın</button><button class="${p.sex==='Male'?'on':''}" data-obs="Male">Erkek</button></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="field"><label>Yaş</label><input id="obAge" type="number" value="${p.age}"/></div>
+            <div class="field"><label>Boy (cm)</label><input id="obH" type="number" value="${p.heightCm}"/></div>
+            <div class="field"><label>Kilo (kg)</label><input id="obW" type="number" step="0.5" value="${p.weightKg}"/></div>
+            <div class="field"><label>Hedef (kg)</label><input id="obT" type="number" step="0.5" value="${p.targetKg}"/></div>
+          </div>
+          <div class="seg"><button class="${p.goal==='Lose'?'on':''}" data-obg="Lose">Kilo ver</button><button class="${p.goal==='Maintain'?'on':''}" data-obg="Maintain">Koru</button><button class="${p.goal==='Gain'?'on':''}" data-obg="Gain">Kilo al</button></div>
+          <div class="pills">${[['Sedentary','Hareketsiz'],['Light','Hafif'],['Moderate','Orta'],['Active','Çok aktif']].map(([k,l])=>`<button class="pill ${p.activity===k?'on':''}" data-oba="${k}">${l}</button>`).join('')}</div>
+        </div>`;
+      } else if (step === 1) {
+        body += `<div class="card"><div class="card-title">2/5 · Beslenme &amp; Alerjiler</div>
+          <div class="small">İşaretlediklerin yemek aramasında uyarı verir ve AI Koç tarafından dikkate alınır.</div>
+          <div class="pills">${DIETARY.map(([k,l])=>`<button class="pill ${state.allergies.includes(k)?'on':''}" data-obal="${k}">${l}</button>`).join('')}</div>
+          <div class="field"><label>Sevdiğin yemekler</label><input id="obLike" value="${esc(state.likedFoods)}" placeholder="Örn: menemen, tavuk, yulaf"/></div>
+          <div class="field"><label>Sevmediğin yemekler</label><input id="obDis" value="${esc(state.dislikedFoods)}" placeholder="Örn: patlıcan, bamya"/></div>
+        </div>`;
+      } else if (step === 2) {
+        body += `<div class="card"><div class="card-title">3/5 · Sağlık &amp; Vitaminler</div>
+          <div class="small">Bilgi amaçlıdır; kalori formülünü bozmaz, AI Koç'un güvenli öneri vermesini sağlar.</div>
+          <div class="pills">${HEALTH_CONDS.map(c=>`<button class="pill ${(state.healthConditions||[]).includes(c)?'on':''}" data-obhc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+          <div class="field"><label>İlaç / özel notlar</label><input id="obHn" value="${esc(state.healthNotes)}" placeholder="Örn: demir ilacı kullanıyorum"/></div>
+          <div class="small" style="font-weight:600">Bugün ekranında takip edilecek vitaminler</div>
+          <div class="pills">${SUPP_OPTS.map(s=>`<button class="pill ${(state.supplements||[]).includes(s)?'on':''}" data-obsup="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+        </div>`;
+      } else if (step === 3) {
+        body += `<div class="card"><div class="card-title">4/5 · Döngü Takibi (İsteğe Bağlı)</div>
+          <div class="small">Regl öncesi ödem (+0.5–1.5 kg) ve iştah değişimlerini doğru yorumlamak için kullanılır.</div>
+          <div class="seg"><button class="${!state.cycleEnabled?'on':''}" data-obcy="0">Şimdilik kapalı</button><button class="${state.cycleEnabled?'on':''}" data-obcy="1">Aç</button></div>
+          ${state.cycleEnabled ? `<div class="field"><label>Son regl başlangıç tarihi</label><input id="obLp" type="date" value="${esc(state.lastPeriodStart || todayKey())}"/></div>
+          <div class="field"><label>Ortalama döngü süresi (gün)</label><input id="obCl" type="number" min="21" max="40" value="${state.cycleLength || 28}"/></div>` : ''}
+        </div>`;
+      } else {
+        body += `<div class="card card-primary">
+          <div class="small" style="color:inherit">${state.userName ? esc(state.userName) + ' için günlük hedef' : 'Günlük hedefin'}</div>
+          <div style="font-size:38px;font-weight:800">${t.kcal} kcal</div>
+          <div style="font-weight:600">Protein ${t.protein} g · Karb ${t.carbs} g · Yağ ${t.fat} g</div>
+        </div>
+        <div class="card"><div class="card-title">Tema rengi</div>
+          <div class="seg">${['Sistem','Açık','Koyu'].map((l,i)=>`<button class="${state.themeMode===i?'on':''}" data-obt="${i}">${l}</button>`).join('')}</div>
+          <div class="pills">${[['sage','Yeşil'],['peach','Şeftali'],['lavender','Lavanta'],['ocean','Okyanus'],['berry','Böğürtlen'],['custom','🎨 Özel']].map(([k,l])=>`<button class="pill ${state.accent===k?'on':''}" data-obac="${k}">${l}</button>`).join('')}</div>
+        </div>`;
+      }
+      openOverlay('Kişisel Kurulum', body,
+        `<div style="display:grid;grid-template-columns:${step>0?'1fr 2fr':'1fr'};gap:8px">
+          ${step>0 ? `<button class="btn btn-secondary" id="obPrev">Geri</button>` : ''}
+          <button class="btn btn-primary" id="obNext">${step<4?'Devam et':'Başlayalım'}</button>
+        </div>`
+      );
+      if (step === 0) {
+        $('obName').oninput = (e) => { state.userName = e.target.value; save(); };
+        $('obAge').oninput = (e) => { state.profile.age = Math.max(14, Math.min(90, +e.target.value || 22)); save(); };
+        $('obH').oninput = (e) => { state.profile.heightCm = Math.max(120, Math.min(220, +e.target.value || 165)); save(); };
+        $('obW').oninput = (e) => { state.profile.weightKg = Math.max(30, Math.min(250, +e.target.value || 60)); save(); };
+        $('obT').oninput = (e) => { state.profile.targetKg = Math.max(30, Math.min(250, +e.target.value || 56)); save(); };
+        overlayBody.querySelectorAll('[data-obs]').forEach(b=>b.onclick=()=>{ state.profile.sex=b.dataset.obs; save(); draw(); });
+        overlayBody.querySelectorAll('[data-obg]').forEach(b=>b.onclick=()=>{ state.profile.goal=b.dataset.obg; save(); draw(); });
+        overlayBody.querySelectorAll('[data-oba]').forEach(b=>b.onclick=()=>{ state.profile.activity=b.dataset.oba; save(); draw(); });
+      } else if (step === 1) {
+        overlayBody.querySelectorAll('[data-obal]').forEach(b=>b.onclick=()=>{ const k=b.dataset.obal; state.allergies=state.allergies.includes(k)?state.allergies.filter(x=>x!==k):[...state.allergies,k]; save(); draw(); });
+        $('obLike').oninput = (e) => { state.likedFoods = e.target.value; save(); };
+        $('obDis').oninput = (e) => { state.dislikedFoods = e.target.value; save(); };
+      } else if (step === 2) {
+        overlayBody.querySelectorAll('[data-obhc]').forEach(b=>b.onclick=()=>{ const k=b.dataset.obhc; state.healthConditions=state.healthConditions||[]; state.healthConditions=state.healthConditions.includes(k)?state.healthConditions.filter(x=>x!==k):[...state.healthConditions,k]; save(); draw(); });
+        $('obHn').oninput = (e) => { state.healthNotes = e.target.value; save(); };
+        overlayBody.querySelectorAll('[data-obsup]').forEach(b=>b.onclick=()=>{ const k=b.dataset.obsup; state.supplements=state.supplements||[]; state.supplements=state.supplements.includes(k)?state.supplements.filter(x=>x!==k):[...state.supplements,k]; save(); draw(); });
+      } else if (step === 3) {
+        overlayBody.querySelectorAll('[data-obcy]').forEach(b=>b.onclick=()=>{ state.cycleEnabled=b.dataset.obcy==='1'; if(state.cycleEnabled && !state.lastPeriodStart) state.lastPeriodStart=todayKey(); save(); draw(); });
+        const lp=$('obLp'); if(lp) lp.onchange=(e)=>{ state.lastPeriodStart=e.target.value; save(); };
+        const cl=$('obCl'); if(cl) cl.oninput=(e)=>{ state.cycleLength=Math.max(21,Math.min(40,+e.target.value||28)); save(); };
+      } else {
+        overlayBody.querySelectorAll('[data-obt]').forEach(b=>b.onclick=()=>{ state.themeMode=+b.dataset.obt; save(); applyTheme(); draw(); });
+        overlayBody.querySelectorAll('[data-obac]').forEach(b=>b.onclick=()=>{ state.accent=b.dataset.obac; save(); applyTheme(); draw(); });
+      }
+      const pv = $('obPrev'); if (pv) pv.onclick = () => { step--; draw(); };
+      $('obNext').onclick = () => { if (step < 4) { step++; draw(); } else finish(); };
+    };
+    draw();
+  }
+
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   render();
+  if (!state.onboardingDone) setTimeout(() => openOnboardingOverlay(), 220);
 })();
 </script>
 </body>

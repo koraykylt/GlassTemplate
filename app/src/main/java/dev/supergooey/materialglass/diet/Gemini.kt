@@ -439,17 +439,31 @@ fun coachContext(store: DietStore): String {
     val days = (store.today - 6..store.today)
     val sb = StringBuilder()
     sb.appendLine("USER (${if (store.profileSet) "profile set by the user" else "profile NOT set yet, using defaults; suggest setting it in Goals"}):")
+    if (store.userName.isNotBlank()) sb.appendLine("- Name: ${store.userName.trim()}")
     sb.appendLine("- ${p.sex.label}, ${p.age} y, ${p.heightCm} cm, ${"%.1f".format(p.weightKg)} kg, target ${"%.1f".format(p.targetKg)} kg, activity: ${p.activity.label}")
     sb.appendLine("- Goal: ${p.goal.label}${if (p.goal != GoalType.Maintain) " at ${p.rateKgPerWeek} kg/week" else ""}")
     sb.appendLine("- BMR ${t.bmr} kcal, TDEE ${t.tdee} kcal, daily target ${t.kcal} kcal (protein ${t.protein} g, carbs ${t.carbs} g, fat ${t.fat} g)")
     if (store.allergies.isNotEmpty()) sb.appendLine("- ALLERGIES / INTOLERANCES / DIET (MUST RESPECT): ${store.allergies.joinToString(", ")}")
+    if (store.healthConditions.isNotEmpty()) sb.appendLine("- HEALTH CONDITIONS (informational only, do NOT diagnose or replace a doctor; tailor meal quality/timing gently): ${store.healthConditions.joinToString(", ")}")
+    if (store.healthNotes.isNotBlank()) sb.appendLine("- MEDICATIONS / HEALTH NOTES (mind food-drug interactions like iron vs coffee/dairy): ${store.healthNotes.trim()}")
+    if (store.supplements.isNotEmpty()) {
+        val status = store.supplements.joinToString(", ") { s -> "$s: ${if (store.hasSupplement(s, store.today)) "taken" else "not yet"}" }
+        sb.appendLine("- DAILY SUPPLEMENTS/VITAMINS: $status")
+    }
+    store.cyclePhaseInfo(store.today)?.let { cy ->
+        sb.appendLine("- MENSTRUAL CYCLE: Day ${cy.dayOfCycle}/${store.cycleLengthDays} (${cy.phaseName}). Water retention likely: ${cy.waterRetentionLikely}. Flexible kcal hint: +${cy.extraKcalHint} kcal. Tip: ${cy.tip}")
+    }
+    if (store.bodyFocus.isNotEmpty()) {
+        sb.appendLine("- BODY FOCUS ZONES (tailor workout & reassurance; note spot fat reduction is a myth, combine overall deficit + targeted muscle toning): " +
+            store.bodyFocus.entries.joinToString(", ") { "${it.key}: ${it.value}" })
+    }
     if (store.likedFoods.isNotBlank()) sb.appendLine("- LIKED FOODS / CUISINE: ${store.likedFoods.trim()}")
     if (store.dislikedFoods.isNotBlank()) sb.appendLine("- DISLIKED FOODS (AVOID): ${store.dislikedFoods.trim()}")
     if (store.equipment.isNotEmpty()) sb.appendLine("- AVAILABLE SPORTS EQUIPMENT: ${store.equipment.joinToString(", ")}")
     sb.appendLine("- TYPICAL WORKOUT TIME (for pre/post-workout carb & protein timing): ${store.workoutTimeHint}")
     if (store.coachMemory.isNotBlank()) sb.appendLine("- USER PERMANENT NOTES / INGREDIENT SWAPS (ALWAYS REMEMBER): ${store.coachMemory.trim()}")
     sb.appendLine("TODAY (${LocalDate.now()}): eaten $eaten kcal, protein $pr g, carbs $ca g, fat $fa g, workout burned ${store.burnedKcal(store.today)} kcal")
-    sb.appendLine("- REMAINING: ${store.effectiveTargetKcal(store.today) - eaten} kcal, protein ${t.protein - pr} g, carbs ${t.carbs - ca} g, fat ${t.fat - fa} g. Water ${store.glasses()}/${store.waterGoal} glasses. Creatine: ${if (store.hasCreatine(store.today)) "taken" else "not yet"}. Caffeine: ${store.caffeine(store.today)} cups.")
+    sb.appendLine("- REMAINING: ${store.effectiveTargetKcal(store.today) - eaten} kcal, protein ${t.protein - pr} g, carbs ${t.carbs - ca} g, fat ${t.fat - fa} g. Weekly budget: ${store.weeklyCalorieBudget()} kcal. Water ${store.glasses()}/${store.effectiveWaterGoal(store.today)} glasses. Creatine: ${if (store.hasCreatine(store.today)) "taken" else "not yet"}. Caffeine: ${store.caffeine(store.today)} cups.")
     for (meal in Meal.entries) {
         val m = today.filter { it.meal == meal }
         if (m.isNotEmpty()) sb.appendLine("- ${meal.label}: " + m.joinToString("; ") { "${it.name} ${it.grams.toInt()} g = ${it.kcal.toInt()} kcal" })
