@@ -118,7 +118,20 @@ private sealed interface Overlay {
 @Composable
 private fun NourishTheme(store: DietStore, content: @Composable () -> Unit) {
     val dark = when (store.themeMode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    val accent = Seeds.filterNotNull().getOrNull(store.seedIndex)
+    val accent = when (store.seedIndex) {
+        -2 -> androidx.compose.ui.graphics.Color.hsl(
+            hue = store.customHue.coerceIn(0f, 359f),
+            saturation = store.customSat.coerceIn(0.08f, 1f),
+            lightness = 0.48f,
+        )
+        else -> Seeds.filterNotNull().getOrNull(store.seedIndex)
+    }
+    val style = when (store.paletteStyleIndex) {
+        1 -> com.materialkolor.PaletteStyle.Vibrant
+        2 -> com.materialkolor.PaletteStyle.Expressive
+        3 -> com.materialkolor.PaletteStyle.Neutral
+        else -> com.materialkolor.PaletteStyle.TonalSpot
+    }
 
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
@@ -129,7 +142,7 @@ private fun NourishTheme(store: DietStore, content: @Composable () -> Unit) {
             controller.isAppearanceLightNavigationBars = !dark
         }
     }
-    MaterialGlassTheme(darkTheme = dark, seedColor = accent) {
+    MaterialGlassTheme(darkTheme = dark, seedColor = accent, paletteStyle = style) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
     }
 }

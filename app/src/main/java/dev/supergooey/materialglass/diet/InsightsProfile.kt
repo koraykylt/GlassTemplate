@@ -78,10 +78,12 @@ fun InsightsScreen(store: DietStore) {
     val days = (store.today - 6..store.today).toList()
     val totals = days.map { store.kcal(it) }
     val t = store.targets
-    val logged = totals.filter { it > 0 }
-    val avg = if (logged.isEmpty()) 0 else logged.average().roundToInt()
-    val onTarget = totals.count { it in (t.kcal * 0.9).toInt()..(t.kcal * 1.1).toInt() }
-    val avgProtein = days.map { d -> store.forDay(d).sumOf { it.p.toDouble() } }.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.average().roundToInt() }
+    val band = Nutrition.onTargetBand(t.kcal)
+    val completedDays = store.completedWeekDays()
+    val avg = if (completedDays.isEmpty()) 0 else completedDays.map { it.second.sumOf { e -> e.kcal.toDouble() } }.average().roundToInt()
+    val onTarget = totals.count { it in (t.kcal - band)..(t.kcal + band) }
+    val avgProtein = if (completedDays.isEmpty()) 0 else completedDays.map { d -> d.second.sumOf { it.p.toDouble() } }.average().roundToInt()
+    val budget = store.weeklyCalorieBudget()
     var logWeight by remember { mutableStateOf(false) }
 
     CollapsingScreen(title = "Analiz", subtitle = "Bu hafta") { state, padding ->
@@ -92,11 +94,12 @@ fun InsightsScreen(store: DietStore) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         days.forEach { d ->
                             Text(
-                                LocalDate.ofEpochDay(d).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.forLanguageTag("tr-TR")),
+                                LocalDate.ofEpochDay(d).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.forLanguageTag("tr-TR")).take(3),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (d == store.today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (d == store.today) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -104,9 +107,28 @@ fun InsightsScreen(store: DietStore) {
             }
             item {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("Günlük ort.", "$avg", "kcal", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
-                    StatCard("Hedefte", "$onTarget/7", "gün ±%10", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
+                    StatCard("Günlük ort.", "$avg", "kayıtlı gün (≥500)", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+                    StatCard("Hedefte", "$onTarget/7", "±$band kcal", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
                     StatCard("Protein", "$avgProtein", "g/gün (${t.protein})", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Modifier.weight(1f))
+                }
+            }
+            item {
+                Card("Haftalık kalori bütçesi") {
+                    val sign = if (budget > 0) "+" else ""
+                    Text(
+                        "$sign$budget kcal",
+                        style = Flex.style(700f, 26f),
+                        color = if (kotlin.math.abs(budget) <= band * 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        when {
+                            budget > 0 -> "Son 7 günde (≥500 kcal) toplam $budget kcal alanın var."
+                            budget < 0 -> "Son 7 günde (≥500 kcal) toplam ${-budget} kcal fazla alındı."
+                            else -> "Haftalık hedefin tam üstündesin."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             item {
@@ -126,9 +148,9 @@ fun InsightsScreen(store: DietStore) {
                         FilledTonalButton({ logWeight = true }) { Text("Kilo gir") }
                     }
                     if (pts.size >= 2) {
-                        WeightChart(pts.map { it.value })
+                        WeightChart(pts.map { it.key to it.value })
                         Text(
-                            "Düz çizgi: tartı · Kesikli çizgi: 7 günlük EMA trend",
+                            "Düz çizgi: tartı · Kesikli çizgi: tarih ağırlıklı 7 günlük EMA",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -257,14 +279,19 @@ private fun WeekChart(totals: List<Int>, goal: Int) {
 }
 
 @Composable
-private fun WeightChart(values: List<Float>) {
+private fun WeightChart(points: List<Pair<Long, Float>>) {
     val color = MaterialTheme.colorScheme.primary
     val emaColor = MaterialTheme.colorScheme.tertiary
-    val emaValues = remember(values) {
-        val alpha = 2f / (7f + 1f)
+    val values = remember(points) { points.map { it.second } }
+    val emaValues = remember(points) {
         val out = mutableListOf<Float>()
-        values.forEachIndexed { i, v ->
-            out += if (i == 0) v else (v * alpha + out.last() * (1f - alpha))
+        points.forEachIndexed { i, (day, v) ->
+            if (i == 0) out += v
+            else {
+                val dt = (day - points[i - 1].first).coerceAtLeast(1L).toDouble()
+                val alpha = (1.0 - kotlin.math.exp(-dt / 7.0)).toFloat()
+                out += v * alpha + out.last() * (1f - alpha)
+            }
         }
         out
     }
@@ -375,9 +402,32 @@ fun GoalsScreen(store: DietStore) {
                         Segmented(rates.map { "$it kg/hf" }, rates.indexOf(p.rateKgPerWeek).coerceAtLeast(0)) { store.updateProfile(p.copy(rateKgPerWeek = rates[it])) }
                         Text(
                             if (p.goal == GoalType.Lose) "Yavaş ve düzenli ilerlemek kas kaybını önler. Açık, günlük ihtiyacın %75'inin veya ${if (p.sex == Sex.Male) 1500 else 1200} kcal alt sınırının altına inmez."
-                            else "Yeterli proteinle küçük bir kalori fazlası, minimum yağlanma ile kas kazandırır.",
+                            else "Yeterli proteinle (%28 yağ, 1.85 g/kg protein) küçük bir kalori fazlası, minimum yağlanma ile kas kazandırır.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (p.goal == GoalType.Gain && p.rateKgPerWeek >= 0.70f) {
+                            Text(
+                                "⚠️ 0.75 kg/hf artış hızı yağlanmayı artırabilir. Daha temiz kaslanma için 0.25 veya 0.5 kg/hf önerilir.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if ((p.goal == GoalType.Lose && p.targetKg > p.weightKg + 0.5f) ||
+                        (p.goal == GoalType.Gain && p.targetKg < p.weightKg - 0.5f)
+                    ) {
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                        ) {
+                            Text(
+                                "⚠️ Seçtiğin mod (${p.goal.label}) ile hedef kilon (${"%.1f".format(p.targetKg)} kg) ters yönde görünüyor.",
+                                Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -387,6 +437,29 @@ fun GoalsScreen(store: DietStore) {
                         Switch(store.eatBackExercise, { store.eatBackExercise = it; store.save() })
                     }
                     if (store.eatBackExercise) {
+                        if (p.activity != Activity.Sedentary) {
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                            ) {
+                                Row(
+                                    Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        "Aktivite (${p.activity.label}) sporu zaten içeriyor; çift sayımı önlemek için Hareketsiz (NEAT 1.20) seçebilirsin.",
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                    TextButton(onClick = { store.updateProfile(p.copy(activity = Activity.Sedentary)) }) {
+                                        Text("NEAT seç")
+                                    }
+                                }
+                            }
+                        }
                         Text("Telafi oranı (muhafazakâr için %50–75 önerilir)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val pcts = listOf(50, 75, 100)
                         Segmented(pcts.map { "%$it" }, pcts.indexOf(store.exerciseCompensationPct).coerceAtLeast(1)) {
@@ -508,7 +581,7 @@ fun GoalsScreen(store: DietStore) {
                 Card("Görünüm") {
                     Segmented(listOf("Sistem", "Açık", "Koyu"), store.themeMode) { store.themeMode = it; store.save() }
                     Text("Tema rengi", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         (listOf(-1 to wallpaper) + accents.mapIndexed { i, c -> i to c }).forEach { (i, c) ->
                             val selected = i == store.seedIndex
                             Box(
@@ -518,11 +591,38 @@ fun GoalsScreen(store: DietStore) {
                                 contentAlignment = Alignment.Center,
                             ) { if (selected) Icon(Icons.Rounded.Check, "Seçili", tint = Color.White, modifier = Modifier.size(20.dp)) }
                         }
+                        PillToggle("🎨 Özel renk", store.seedIndex == -2, { store.seedIndex = -2; store.save() })
                     }
-                    Text(
-                        if (store.seedIndex == -1) "Material You: duvar kâğıdının renkleri kullanılıyor" else "Özel vurgu rengi",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (store.seedIndex == -2) {
+                        Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f).height(12.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                            Box(Modifier.weight(1f).height(12.dp).background(MaterialTheme.colorScheme.secondary, CircleShape))
+                            Box(Modifier.weight(1f).height(12.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+                        }
+                        Text("Ana renk (Ton): ${store.customHue.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.material3.Slider(
+                            value = store.customHue,
+                            onValueChange = { store.customHue = it },
+                            onValueChangeFinished = { store.save() },
+                            valueRange = 0f..359f,
+                        )
+                        Text("Canlılık (Doygunluk): %${(store.customSat * 100).roundToInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.material3.Slider(
+                            value = store.customSat,
+                            onValueChange = { store.customSat = it },
+                            onValueChangeFinished = { store.save() },
+                            valueRange = 0.08f..1f,
+                        )
+                        Text("Alt ton / Shade stili", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Segmented(listOf("Yumuşak", "Canlı", "Ayrık", "Pastel"), store.paletteStyleIndex) {
+                            store.paletteStyleIndex = it; store.save()
+                        }
+                    } else {
+                        Text(
+                            if (store.seedIndex == -1) "Material You: duvar kâğıdının renkleri kullanılıyor" else "Hazır vurgu rengi",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             item {
@@ -761,7 +861,7 @@ fun GoalsScreen(store: DietStore) {
             }
             item {
                 Text(
-                    "Nourish v2.7 (build 20)",
+                    "Nourish v2.8 (build 21)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

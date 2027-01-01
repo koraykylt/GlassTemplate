@@ -199,8 +199,28 @@ fun GlassScope.CoachScreen(store: DietStore, coach: CoachState, onOpenGoals: () 
                             Avatar()
                             Text("Selam! Hedeflerini, bugünkü öğünlerini ve haftanı görüyorum. İstediğini sorabilirsin.", style = MaterialTheme.typography.bodyLarge)
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            Suggestions.forEach { s -> AssistChip({ coach.send(s, store, scope) }, { Text(s) }) }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Suggestions.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pair.forEach { s ->
+                                        Surface(
+                                            onClick = { coach.send(s, store, scope) },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Text(
+                                                s,
+                                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) Box(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }

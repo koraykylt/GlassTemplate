@@ -531,7 +531,7 @@
   const trimNum = (f) => Math.abs(f - Math.round(f)) < 0.01 ? String(Math.round(f)) : f.toFixed(1);
   const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
-  // Nutrition math (exact mirror of Android Nutrition.kt)
+  // Nutrition math (exact mirror of Android Nutrition.kt v2.8)
   function calcTargets(p) {
     const bmr = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === 'Male' ? 5 : -161);
     const act = { Sedentary: 1.2, Light: 1.375, Moderate: 1.55, Active: 1.725, Athlete: 1.9 }[p.activity] || 1.55;
@@ -540,19 +540,23 @@
     const floor = p.sex === 'Male' ? 1500 : 1200;
     const raw = p.goal === 'Lose' ? Math.max(tdee - delta, floor, tdee * 0.75) : p.goal === 'Gain' ? tdee + delta : tdee;
     const kcal = Math.round(raw / 10) * 10;
-    const perKg = p.goal === 'Lose' ? 2.0 : p.goal === 'Gain' ? 1.8 : 1.6;
+    const perKg = p.goal === 'Lose' ? 2.0 : p.goal === 'Gain' ? 1.85 : 1.6;
     const protein = Math.round(Math.min(p.weightKg * perKg, kcal * 0.40 / 4));
-    const fat = Math.round(Math.max(kcal * 0.25 / 9, p.weightKg * 0.6));
+    const fatPct = p.goal === 'Gain' ? 0.28 : 0.25;
+    const fatFloor = (p.goal === 'Lose' && p.sex === 'Female') ? 0.75 : (p.goal === 'Gain' ? 0.70 : 0.60);
+    const fat = Math.round(Math.max(kcal * fatPct / 9, p.weightKg * fatFloor));
     const carbs = Math.round(Math.max(0, (kcal - 4 * protein - 9 * fat) / 4));
     return { kcal, protein, carbs, fat, bmr: Math.round(bmr), tdee: Math.round(tdee), adjustment: kcal - Math.round(tdee) };
   }
-  function reconcile(kcal, p, c, f) {
+  const onTargetBand = (kcal) => Math.max(50, Math.min(Math.round(kcal * 0.08), 150));
+  function reconcile(kcal, p, c, f, trustLabelKcal = false) {
     let pp = Math.max(0, +p || 0), cc = Math.max(0, +c || 0), ff = Math.max(0, +f || 0);
     const sum = pp + cc + ff;
     if (sum > 100) { const s = 100 / sum; pp *= s; cc *= s; ff *= s; }
     const a = 4 * pp + 4 * cc + 9 * ff;
     const kk = +kcal || 0;
-    const adj = kk <= 0 || Math.abs(kk - a) > 0.2 * Math.max(a, 20);
+    const keepLabel = trustLabelKcal && kk > 0 && kk <= 900;
+    const adj = !keepLabel && (kk <= 0 || Math.abs(kk - a) > 0.2 * Math.max(a, 20));
     return { kcal100: adj ? a : kk, p100: pp, c100: cc, f100: ff, adjusted: adj };
   }
 
@@ -701,7 +705,8 @@
     profileSet: false, waterGoal: 8,
     customFoods: [], creatineDays: [], caffeineCups: {},
     allergies: [], likedFoods: '', dislikedFoods: '', equipment: ['Bodyweight'],
-    themeMode: 0, accent: 'sage', apiKey: '', model: 'gemini-3.5-flash-lite',
+    themeMode: 0, accent: 'sage', customHue: 155, customSat: 58, customShadeShift: 35,
+    apiKey: '', model: 'gemini-3.5-flash-lite',
   });
   let state = (() => {
     try { return Object.assign(defaultState(), JSON.parse(localStorage.getItem('nourish_web_v1') || '{}')); }
@@ -734,9 +739,53 @@
   function applyTheme() {
     const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const isDark = state.themeMode === 2 || (state.themeMode === 0 && sysDark);
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.setAttribute('data-accent', state.accent || 'sage');
-    const bg = isDark ? '#101412' : '#f6f8f5';
+    const root = document.documentElement;
+    root.classList.toggle('dark', isDark);
+    root.setAttribute('data-accent', state.accent || 'sage');
+    const vars = ['--primary','--on-primary','--primary-container','--on-primary-container','--secondary','--secondary-container','--on-secondary-container','--tertiary','--tertiary-container','--on-tertiary-container','--bg','--surface','--surface-mid','--surface-high'];
+    if (state.accent === 'custom') {
+      const h = (Number(state.customHue) || 155) % 360;
+      const s = Math.max(8, Math.min(100, Number(state.customSat) || 58));
+      const shift = Number(state.customShadeShift) || 0;
+      const hs = (h + shift + 360) % 360;
+      const ht = (h + shift * 1.6 + 360) % 360;
+      const ss = Math.max(10, Math.round(s * 0.65));
+      const surfS = Math.max(4, Math.min(22, Math.round(s * 0.2)));
+      if (isDark) {
+        root.style.setProperty('--primary', `hsl(${h} ${Math.min(95, s + 8)}% 76%)`);
+        root.style.setProperty('--on-primary', `hsl(${h} ${s}% 14%)`);
+        root.style.setProperty('--primary-container', `hsl(${h} ${Math.max(20, s - 10)}% 24%)`);
+        root.style.setProperty('--on-primary-container', `hsl(${h} ${Math.min(95, s + 10)}% 88%)`);
+        root.style.setProperty('--secondary', `hsl(${hs} ${ss}% 75%)`);
+        root.style.setProperty('--secondary-container', `hsl(${hs} ${Math.max(15, ss - 12)}% 23%)`);
+        root.style.setProperty('--on-secondary-container', `hsl(${hs} ${ss}% 88%)`);
+        root.style.setProperty('--tertiary', `hsl(${ht} ${ss}% 78%)`);
+        root.style.setProperty('--tertiary-container', `hsl(${ht} ${Math.max(15, ss - 10)}% 25%)`);
+        root.style.setProperty('--on-tertiary-container', `hsl(${ht} ${ss}% 90%)`);
+        root.style.setProperty('--bg', `hsl(${h} ${surfS}% 7%)`);
+        root.style.setProperty('--surface', `hsl(${h} ${surfS}% 7%)`);
+        root.style.setProperty('--surface-mid', `hsl(${h} ${surfS}% 13%)`);
+        root.style.setProperty('--surface-high', `hsl(${h} ${surfS}% 18%)`);
+      } else {
+        root.style.setProperty('--primary', `hsl(${h} ${s}% 34%)`);
+        root.style.setProperty('--on-primary', `#ffffff`);
+        root.style.setProperty('--primary-container', `hsl(${h} ${Math.min(90, s + 6)}% 88%)`);
+        root.style.setProperty('--on-primary-container', `hsl(${h} ${Math.min(95, s + 10)}% 14%)`);
+        root.style.setProperty('--secondary', `hsl(${hs} ${ss}% 38%)`);
+        root.style.setProperty('--secondary-container', `hsl(${hs} ${Math.max(16, ss)}% 89%)`);
+        root.style.setProperty('--on-secondary-container', `hsl(${hs} ${ss}% 15%)`);
+        root.style.setProperty('--tertiary', `hsl(${ht} ${ss}% 40%)`);
+        root.style.setProperty('--tertiary-container', `hsl(${ht} ${Math.max(16, ss)}% 90%)`);
+        root.style.setProperty('--on-tertiary-container', `hsl(${ht} ${ss}% 15%)`);
+        root.style.setProperty('--bg', `hsl(${h} ${surfS}% 96%)`);
+        root.style.setProperty('--surface', `hsl(${h} ${surfS}% 96%)`);
+        root.style.setProperty('--surface-mid', `hsl(${h} ${surfS}% 92%)`);
+        root.style.setProperty('--surface-high', `hsl(${h} ${surfS}% 87%)`);
+      }
+    } else {
+      vars.forEach((v) => root.style.removeProperty(v));
+    }
+    const bg = getComputedStyle(root).getPropertyValue('--bg').trim() || (isDark ? '#101412' : '#f6f8f5');
     $('metaTheme').setAttribute('content', bg);
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -1019,11 +1068,15 @@
     const days = [-6,-5,-4,-3,-2,-1,0].map(dayKey);
     const totals = days.map((d) => r(state.entries.filter((e) => e.day === d).reduce((s, e) => s + e.kcal, 0)));
     const t = calcTargets(state.profile);
-    const logged = totals.filter((v) => v > 0);
-    const avg = logged.length ? r(logged.reduce((a, b) => a + b, 0) / logged.length) : 0;
-    const onTarget = totals.filter((v) => v >= t.kcal * 0.9 && v <= t.kcal * 1.1).length;
+    const band = onTargetBand(t.kcal);
+    const pastDone = [-7,-6,-5,-4,-3,-2,-1].map(dayKey)
+      .map((d) => ({ d, sum: r(state.entries.filter((e) => e.day === d).reduce((s, e) => s + e.kcal, 0)), p: r(state.entries.filter((e) => e.day === d).reduce((s, e) => s + e.p, 0)) }))
+      .filter((x) => x.sum >= 500);
+    const comp = pastDone.length ? pastDone : totals.map((sum, i) => ({ d: days[i], sum, p: r(state.entries.filter((e) => e.day === days[i]).reduce((s, e) => s + e.p, 0)) })).filter((x) => x.sum >= 500);
+    const avg = comp.length ? r(comp.reduce((a, b) => a + b.sum, 0) / comp.length) : 0;
+    const onTarget = totals.filter((v) => v >= t.kcal - band && v <= t.kcal + band).length;
     const maxV = Math.max(t.kcal * 1.2, ...totals, 100);
-    const dayLabels = days.map((d) => new Date(d + 'T12:00:00').toLocaleDateString('tr-TR', { weekday: 'narrow' }));
+    const dayLabels = days.map((d) => new Date(d + 'T12:00:00').toLocaleDateString('tr-TR', { weekday: 'short' }).slice(0, 3));
     const goalY = 140 - (t.kcal / maxV) * 124;
 
     const bars = totals.map((v, i) => {
@@ -1033,7 +1086,7 @@
       return `<rect x="${i * 44 + 10}" y="${y}" width="26" height="${h}" rx="13" fill="${fill}" />`;
     }).join('');
 
-    const wPts = Object.keys(state.weights).sort().slice(-8).map((k) => ({ d: k, v: state.weights[k] }));
+    const wPts = Object.keys(state.weights).sort().slice(-14).map((k) => ({ d: k, v: state.weights[k] }));
     const latestW = wPts.length ? wPts[wPts.length - 1].v : state.profile.weightKg;
     const diff = latestW - state.profile.targetKg;
 
@@ -1048,8 +1101,8 @@
     </div>`;
 
     html += `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      <div class="card card-primary" style="padding:14px;gap:2px"><div class="small" style="color:inherit">Günlük ort.</div><div style="font-size:24px;font-weight:800">${avg}</div><div class="small" style="color:inherit">kcal</div></div>
-      <div class="card card-secondary" style="padding:14px;gap:2px"><div class="small" style="color:inherit">Hedefte</div><div style="font-size:24px;font-weight:800">${onTarget}/7</div><div class="small" style="color:inherit">gün ±%10</div></div>
+      <div class="card card-primary" style="padding:14px;gap:2px"><div class="small" style="color:inherit">Günlük ort.</div><div style="font-size:24px;font-weight:800">${avg}</div><div class="small" style="color:inherit">kayıtlı gün (≥500)</div></div>
+      <div class="card card-secondary" style="padding:14px;gap:2px"><div class="small" style="color:inherit">Hedefte</div><div style="font-size:24px;font-weight:800">${onTarget}/7</div><div class="small" style="color:inherit">±${band} kcal</div></div>
       <div class="card card-tertiary" style="padding:14px;gap:2px"><div class="small" style="color:inherit">Hedef</div><div style="font-size:24px;font-weight:800">${t.protein}</div><div class="small" style="color:inherit">g protein</div></div>
     </div>`;
 
@@ -1188,6 +1241,8 @@
     html += `<div class="card"><div class="card-title">Hedef</div>
       <div class="seg"><button class="${p.goal==='Lose'?'on':''}" data-goal="Lose">Kilo ver</button><button class="${p.goal==='Maintain'?'on':''}" data-goal="Maintain">Koru</button><button class="${p.goal==='Gain'?'on':''}" data-goal="Gain">Kilo al</button></div>
       ${p.goal !== 'Maintain' ? `<div class="seg">${[0.25,0.5,0.75].map((rt)=>`<button class="${Math.abs(p.rateKgPerWeek-rt)<0.01?'on':''}" data-rate="${rt}">${rt} kg/hf</button>`).join('')}</div>` : ''}
+      ${p.goal === 'Gain' && p.rateKgPerWeek >= 0.70 ? `<div class="err-txt">⚠️ 0.75 kg/hf artış hızı yağlanmayı artırabilir. Daha temiz kaslanma için 0.25 veya 0.5 kg/hf önerilir.</div>` : ''}
+      ${(p.goal === 'Lose' && p.targetKg > p.weightKg + 0.5) || (p.goal === 'Gain' && p.targetKg < p.weightKg - 0.5) ? `<div class="err-txt">⚠️ Seçtiğin mod ile hedef kilon (${fmt1(p.targetKg)} kg) ters yönde görünüyor.</div>` : ''}
     </div>`;
 
     html += `<div class="card"><div class="card-title">AI Hedef Planlayıcı</div>
@@ -1207,7 +1262,23 @@
 
     html += `<div class="card"><div class="card-title">Görünüm</div>
       <div class="seg">${['Sistem','Açık','Koyu'].map((l,i)=>`<button class="${state.themeMode===i?'on':''}" data-theme="${i}">${l}</button>`).join('')}</div>
-      <div class="swatches">${accents.map(([k,c])=>`<button class="swatch ${state.accent===k?'on':''}" style="background:${c}" data-acc="${k}">${state.accent===k?'✓':''}</button>`).join('')}</div>
+      <div class="swatches" style="flex-wrap:wrap;align-items:center">
+        ${accents.map(([k,c])=>`<button class="swatch ${state.accent===k?'on':''}" style="background:${c}" data-acc="${k}">${state.accent===k?'✓':''}</button>`).join('')}
+        <button class="pill ${state.accent==='custom'?'on':''}" data-acc="custom">🎨 Özel renk</button>
+      </div>
+      ${state.accent === 'custom' ? `<div style="display:flex;flex-direction:column;gap:8px;padding-top:6px">
+        <div style="display:flex;gap:8px;height:14px">
+          <div style="flex:1;border-radius:99px;background:var(--primary)"></div>
+          <div style="flex:1;border-radius:99px;background:var(--secondary)"></div>
+          <div style="flex:1;border-radius:99px;background:var(--tertiary)"></div>
+        </div>
+        <div class="small"><b>Ana renk (Ton):</b> <span id="hueVal">${Math.round(state.customHue)}°</span></div>
+        <input id="slHue" type="range" min="0" max="359" value="${Math.round(state.customHue)}" style="background:linear-gradient(to right,#e05,#e80,#cc0,#2b4,#0aa,#26e,#93e,#e05);border-radius:99px;height:14px;-webkit-appearance:none;appearance:none"/>
+        <div class="small"><b>Canlılık (Doygunluk):</b> <span id="satVal">%${Math.round(state.customSat)}</span></div>
+        <input id="slSat" type="range" min="10" max="100" value="${Math.round(state.customSat)}"/>
+        <div class="small"><b>Alt ton ayrımı (Shade):</b> <span id="shVal">${state.customShadeShift > 0 ? '+' : ''}${Math.round(state.customShadeShift)}°</span></div>
+        <input id="slShift" type="range" min="-90" max="90" value="${Math.round(state.customShadeShift)}"/>
+      </div>` : ''}
     </div>`;
 
     html += `<div class="card"><div class="card-title">Gemini AI</div>
@@ -1231,7 +1302,7 @@
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
       <button class="btn btn-secondary btn-block" id="btnClear">Öğün ve geçmiş kayıtları temizle</button>
     </div>`;
-    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.7 · iPhone Safari için optimize edildi</div>`;
+    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.8 · iPhone Safari için optimize edildi</div>`;
 
     content.innerHTML = html;
     content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; state.profileSet=true; save(); renderGoals(); });
@@ -1246,6 +1317,10 @@
     content.querySelectorAll('[data-rate]').forEach((b)=>b.onclick=()=>{ state.profile.rateKgPerWeek=parseFloat(b.dataset.rate); state.profileSet=true; save(); renderGoals(); });
     content.querySelectorAll('[data-theme]').forEach((b)=>b.onclick=()=>{ state.themeMode=+b.dataset.theme; save(); applyTheme(); renderGoals(); });
     content.querySelectorAll('[data-acc]').forEach((b)=>b.onclick=()=>{ state.accent=b.dataset.acc; save(); applyTheme(); renderGoals(); });
+    const slH = $('slHue'), slS = $('slSat'), slSh = $('slShift');
+    if (slH) slH.oninput = (e) => { state.customHue = +e.target.value; $('hueVal').textContent = `${state.customHue}°`; applyTheme(); save(); };
+    if (slS) slS.oninput = (e) => { state.customSat = +e.target.value; $('satVal').textContent = `%${state.customSat}`; applyTheme(); save(); };
+    if (slSh) slSh.oninput = (e) => { state.customShadeShift = +e.target.value; $('shVal').textContent = `${state.customShadeShift>0?'+':''}${state.customShadeShift}°`; applyTheme(); save(); };
     content.querySelectorAll('[data-model]').forEach((b)=>b.onclick=()=>{ state.model=b.dataset.model; save(); renderGoals(); });
     content.querySelectorAll('[data-al]').forEach((b)=>b.onclick=()=>{
       const k=b.dataset.al; state.allergies=state.allergies.includes(k)?state.allergies.filter(x=>x!==k):[...state.allergies,k]; save(); renderGoals();
@@ -1602,7 +1677,7 @@
           const j = await r1.json();
           if (!j.product) throw new Error('Ürün bulunamadı');
           const n = j.product.nutriments || {};
-          const rec = reconcile(n['energy-kcal_100g'] || 0, n.proteins_100g || 0, n.carbohydrates_100g || 0, n.fat_100g || 0);
+          const rec = reconcile(n['energy-kcal_100g'] || 0, n.proteins_100g || 0, n.carbohydrates_100g || 0, n.fat_100g || 0, true);
           prod = Object.assign({ name: j.product.product_name_tr || j.product.product_name || code }, rec);
           draw();
         } catch (e) { showToast(e.message || 'Ürün bulunamadı'); }

@@ -52,28 +52,39 @@ object Nutrition {
             GoalType.Gain -> tdee + delta
         }
         val kcal = ((raw / 10.0).roundToInt() * 10)
-        val perKg = when (p.goal) { GoalType.Lose -> 2.0; GoalType.Maintain -> 1.6; GoalType.Gain -> 1.8 }
+        val perKg = when (p.goal) { GoalType.Lose -> 2.0; GoalType.Maintain -> 1.6; GoalType.Gain -> 1.85 }
         val protein = minOf(p.weightKg * perKg, kcal * 0.40 / 4.0).roundToInt()
-        val fat = maxOf(kcal * 0.25 / 9.0, p.weightKg * 0.6).roundToInt()
+        val fatPct = if (p.goal == GoalType.Gain) 0.28 else 0.25
+        val fatFloorPerKg = when {
+            p.goal == GoalType.Lose && p.sex == Sex.Female -> 0.75
+            p.goal == GoalType.Gain -> 0.70
+            else -> 0.60
+        }
+        val fat = maxOf(kcal * fatPct / 9.0, p.weightKg * fatFloorPerKg).roundToInt()
         val carbs = maxOf(0.0, (kcal - 4.0 * protein - 9.0 * fat) / 4.0).roundToInt()
         return Targets(kcal, protein, carbs, fat, bmr.roundToInt(), tdee.roundToInt(), kcal - tdee.roundToInt())
     }
+
+    /** Tighter "on target" tolerance band: min(8% of goal, 150 kcal). */
+    fun onTargetBand(kcal: Int): Int = minOf((kcal * 0.08).roundToInt(), 150).coerceAtLeast(50)
 
     /** Energy from macros (Atwater factors): 4 kcal per g protein and carbs, 9 per g fat. */
     fun atwater(p: Float, c: Float, f: Float) = 4f * p + 4f * c + 9f * f
 
     /**
      * Cleans a per-100 g nutrition estimate so it can't contradict itself:
-     * macros can't add to more than 100 g, and if the stated kcal is more than
-     * 20% off what the macros imply, the macro-based figure wins.
-     * Returns the cleaned values and whether kcal was adjusted.
+     * macros can't add to more than 100 g. For AI estimates (trustLabelKcal = false),
+     * if stated kcal is >20% off Atwater, the macro-based figure wins.
+     * For barcode/packaged labels (trustLabelKcal = true), valid label calories
+     * (0 < kcal <= 900) are preserved so alcohol, fiber, and sweeteners stay accurate.
      */
-    fun reconcile(kcal: Float, p: Float, c: Float, f: Float): Pair<FloatArray, Boolean> {
+    fun reconcile(kcal: Float, p: Float, c: Float, f: Float, trustLabelKcal: Boolean = false): Pair<FloatArray, Boolean> {
         var (pp, cc, ff) = Triple(p.coerceAtLeast(0f), c.coerceAtLeast(0f), f.coerceAtLeast(0f))
         val sum = pp + cc + ff
         if (sum > 100f) { val s = 100f / sum; pp *= s; cc *= s; ff *= s }
         val a = atwater(pp, cc, ff)
-        val adjusted = kcal <= 0f || kotlin.math.abs(kcal - a) > 0.2f * maxOf(a, 20f)
+        val keepLabel = trustLabelKcal && kcal > 0f && kcal <= 900f
+        val adjusted = !keepLabel && (kcal <= 0f || kotlin.math.abs(kcal - a) > 0.2f * maxOf(a, 20f))
         return floatArrayOf(if (adjusted) a else kcal, pp, cc, ff) to adjusted
     }
 }

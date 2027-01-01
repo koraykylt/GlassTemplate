@@ -53,6 +53,7 @@ object OpenFoodFactsClient {
 
             val (reconciled, adj) = Nutrition.reconcile(
                 kcal.toFloat(), prot.toFloat(), carb.toFloat(), fat.toFloat(),
+                trustLabelKcal = true,
             )
             val serving = p.optDouble("serving_quantity", 100.0).toFloat().let {
                 if (it in 5f..1000f) it else 100f

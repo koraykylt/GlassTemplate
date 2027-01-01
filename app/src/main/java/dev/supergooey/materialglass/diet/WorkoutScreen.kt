@@ -483,9 +483,14 @@ fun GlassScope.LogWorkoutScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CalcPill("Aktif", "${est.netKcal.roundToInt()} kcal", Modifier.weight(1f))
                                 CalcPill("Brüt", "${est.grossKcal.roundToInt()} kcal", Modifier.weight(1f))
-                                CalcPill("Protein+", "${est.proteinAfterG} g", Modifier.weight(1f))
+                                CalcPill("Öğün P", "${est.proteinAfterG} g", Modifier.weight(1f))
                                 CalcPill("Su+", "${est.extraWaterMl} ml", Modifier.weight(1f))
                             }
+                            Text(
+                                "Öğün P: antrenman sonrası öğün önerisidir (günlük protein hedefin içindedir).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
 

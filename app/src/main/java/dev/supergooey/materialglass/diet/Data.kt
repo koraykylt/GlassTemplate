@@ -62,7 +62,7 @@ data class ExtraOption(
 val CookingExtras = listOf(
     ExtraOption("olive_oil", "Zeytinyağı", "🫒", "g", listOf(0f, 5f, 10f, 15f), 884f, 0f, 0f, 100f),
     ExtraOption("butter", "Tereyağı", "🧈", "g", listOf(0f, 5f, 10f, 15f), 717f, 0.9f, 0.1f, 81f),
-    ExtraOption("bread", "Ekmek", "🍞", "dilim", listOf(0f, 1f, 2f), 265f, 9f, 49f, 3.2f),
+    ExtraOption("bread", "Ekmek", "🍞", "dilim (30 g)", listOf(0f, 1f, 2f), 265f, 9f, 49f, 3.2f),
 )
 
 /** One diary line: totals are for the whole portion and kept as floats; rounding happens only when shown. */
@@ -332,10 +332,14 @@ class DietStore(context: Context) {
     var motivationReminders by mutableStateOf(false)
     var motivationHour by mutableIntStateOf(20)
 
-    /** -1 = Material You (the wallpaper's colors); otherwise an index into the fixed accents. */
+    /** -1 = Material You (wallpaper), -2 = custom HSL sliders; otherwise an index into the fixed accents. */
     var seedIndex by mutableIntStateOf(-1)
     /** 0 = follow the system, 1 = light, 2 = dark. */
     var themeMode by mutableIntStateOf(0)
+    var customHue by mutableStateOf(155f)
+    var customSat by mutableStateOf(0.62f)
+    /** 0 = TonalSpot, 1 = Vibrant, 2 = Expressive, 3 = Neutral */
+    var paletteStyleIndex by mutableIntStateOf(0)
 
     var apiKey by mutableStateOf("")
     var model by mutableStateOf("gemini-3.5-flash-lite")
@@ -420,6 +424,7 @@ class DietStore(context: Context) {
             p * 100f / grams.coerceAtLeast(1f),
             c * 100f / grams.coerceAtLeast(1f),
             f * 100f / grams.coerceAtLeast(1f),
+            trustLabelKcal = true,
         )
         val k = grams.coerceAtLeast(1f) / 100f
         customFoods.add(0, CustomFood(System.nanoTime(), name.trim(), emoji.ifBlank { "🍽️" }, grams.coerceAtLeast(1f), rec[0] * k, rec[1] * k, rec[2] * k, rec[3] * k))
@@ -431,10 +436,35 @@ class DietStore(context: Context) {
         save()
     }
 
-    /** Automatic one-sentence local diagnosis comparing weekday vs weekend kcal and protein gap. */
+    /** Completed past days (excluding unfinished today) with at least 500 kcal logged. */
+    fun completedWeekDays(includeTodayIfEmpty: Boolean = true): List<Pair<Long, List<Entry>>> {
+        val past = (today - 7 until today).map { it to forDay(it) }.filter { d ->
+            d.second.sumOf { it.kcal.toDouble() } >= 500.0
+        }
+        if (past.isNotEmpty() || !includeTodayIfEmpty) return past
+        return listOf(today to forDay(today)).filter { d -> d.second.sumOf { it.kcal.toDouble() } >= 500.0 }
+    }
+
+    /** Net remaining (+) or surplus (-) kcal across the last 7 logged days (>=500 kcal). */
+    fun weeklyCalorieBudget(): Int {
+        val logged = (today - 6..today).map { it to kcal(it) }.filter { it.second >= 500 }
+        return logged.sumOf { (d, k) -> effectiveTargetKcal(d) - k }
+    }
+
+    /** Extra water glasses (250 ml per glass) suggested from today's logged workouts. */
+    fun extraWaterGlasses(day: Long = selectedDay): Int {
+        val mins = workoutMinutes(day)
+        if (mins <= 0) return 0
+        val ml = (mins / 15f) * 180f
+        return (ml / 250f).roundToInt().coerceIn(0, 6)
+    }
+
+    fun effectiveWaterGoal(day: Long = selectedDay): Int = waterGoal + extraWaterGlasses(day)
+
+    /** Automatic one-sentence local diagnosis comparing weekday vs weekend kcal and protein gap using completed >=500 kcal days. */
     fun weeklyDeviationSummary(): String {
-        val days = (today - 6..today).map { it to forDay(it) }.filter { it.second.isNotEmpty() }
-        if (days.size < 2) return "Sapma özeti için en az 2 gün kayıt gerekli."
+        val days = completedWeekDays()
+        if (days.size < 2) return "Sapma özeti için en az 2 tamamlanmış gün (≥500 kcal) kayıt gerekli."
         val weekday = days.filter { LocalDate.ofEpochDay(it.first).dayOfWeek.value <= 5 }
         val weekend = days.filter { LocalDate.ofEpochDay(it.first).dayOfWeek.value >= 6 }
         val avgProt = days.map { d -> d.second.sumOf { it.p.toDouble() } }.average().roundToInt()
@@ -456,7 +486,8 @@ class DietStore(context: Context) {
         } else {
             val avgK = days.map { d -> d.second.sumOf { it.kcal.toDouble() } }.average().roundToInt()
             val kDiff = avgK - targets.kcal
-            val kPart = if (kotlin.math.abs(kDiff) < 100) "Kalori ortalaman hedefte ($avgK kcal)"
+            val band = Nutrition.onTargetBand(targets.kcal)
+            val kPart = if (kotlin.math.abs(kDiff) <= band) "Kalori ortalaman hedefte ($avgK kcal)"
             else "Kalori ortalaman hedeften ${if (kDiff > 0) "+$kDiff" else "$kDiff"} kcal sapıyor"
             "$kPart; $protPart."
         }
@@ -611,7 +642,13 @@ class DietStore(context: Context) {
     fun forDay(day: Long) = entries.filter { it.day == day }
     fun kcal(day: Long) = forDay(day).sumOf { it.kcal.toDouble() }.roundToInt()
 
-    fun updateProfile(p: Profile) { profile = p; profileSet = true; save() }
+    fun updateProfile(p: Profile) {
+        val weightChanged = kotlin.math.abs(p.weightKg - profile.weightKg) > 0.01f
+        profile = p
+        if (weightChanged) weights[today] = p.weightKg
+        profileSet = true
+        save()
+    }
 
     fun save() {
         prefs.edit()
@@ -647,6 +684,7 @@ class DietStore(context: Context) {
             .putString("workoutTimeHint", workoutTimeHint)
             .putString("coachMemory", coachMemory)
             .putInt("seed", seedIndex).putInt("themeMode", themeMode)
+            .putFloat("customHue", customHue).putFloat("customSat", customSat).putInt("paletteStyleIndex", paletteStyleIndex)
             .putString("apiKey", apiKey).putString("model", model).putInt("aiMode", aiMode)
             .putString("allergies", JSONArray(allergies.toList()).toString())
             .putString("likedFoods", likedFoods)
@@ -805,6 +843,9 @@ class DietStore(context: Context) {
         motivationHour = intPref("motivationHour", 20).coerceIn(7, 23)
         seedIndex = intPref("seed", -1)
         themeMode = intPref("themeMode", 0)
+        customHue = floatPref("customHue", 155f).coerceIn(0f, 359f)
+        customSat = floatPref("customSat", 0.62f).coerceIn(0.08f, 1f)
+        paletteStyleIndex = intPref("paletteStyleIndex", 0).coerceIn(0, 3)
         apiKey = stringPref("apiKey", "")
         val savedModel = stringPref("model", "gemini-3.5-flash-lite").trim()
         model = if (savedModel.isBlank() || savedModel == "gemini-helium" || savedModel == "gemini-4-hydrogen") "gemini-3.5-flash-lite" else savedModel
@@ -887,7 +928,6 @@ class DietStore(context: Context) {
             if (back > 0) water[day] = 4 + rnd.nextInt(5)
         }
         water[today] = 3
-        for ((i, w) in listOf(75.6f, 75.3f, 75.1f, 74.8f).withIndex()) weights[today - 21 + i * 7] = w
         save()
     }
 }

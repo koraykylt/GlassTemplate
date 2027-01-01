@@ -335,26 +335,24 @@ private fun RoutineCard(store: DietStore, day: Long) {
             }
         }
         Surface(
-            modifier = Modifier.weight(1.15f),
+            modifier = Modifier.weight(1.2f),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Row(
-                Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column {
-                    Text("☕ Kafein", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Text("$cups fincan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    Text("☕ Kafein", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("$cups fincan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                Row {
-                    FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(-1, day) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Remove, "Kafein azalt", modifier = Modifier.size(16.dp))
-                    }
-                    FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(1, day) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Add, "Kafein artır", modifier = Modifier.size(16.dp))
-                    }
+                FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(-1, day) }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Remove, "Kafein azalt", modifier = Modifier.size(16.dp))
+                }
+                FilledTonalIconButton(onClick = { haptics.tick(); store.addCaffeine(1, day) }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Add, "Kafein artır", modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -403,13 +401,15 @@ private fun Stat(label: String, value: Int) {
 @Composable
 private fun WaterCard(store: DietStore, day: Long, modifier: Modifier = Modifier) {
     val n = store.glasses(day)
+    val extra = store.extraWaterGlasses(day)
+    val goal = store.effectiveWaterGoal(day)
     val haptics = rememberNourishHaptics()
-    Surface(modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)) {
         Row(Modifier.padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Su", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(store.waterGoal) { i ->
+                    repeat(goal.coerceAtMost(12)) { i ->
                         val filled = i < n
                         val scale by androidx.compose.animation.core.animateFloatAsState(
                             targetValue = if (filled) 1f else 0.78f,
@@ -424,7 +424,11 @@ private fun WaterCard(store: DietStore, day: Long, modifier: Modifier = Modifier
                         Text("💧", Modifier.graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }, style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                Text("$n / ${store.waterGoal} bardak", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(
+                    "$n / $goal bardak (${n * 250} ml)" + if (extra > 0) " · +$extra spor" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
             }
             FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1, day) }) { Icon(Icons.Rounded.Remove, "Bir bardak çıkar") }
             FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1, day) }) { Icon(Icons.Rounded.Add, "Bir bardak ekle") }
