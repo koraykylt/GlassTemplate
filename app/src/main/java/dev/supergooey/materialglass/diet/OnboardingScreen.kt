@@ -185,11 +185,16 @@ fun OnboardingScreen(
                             }
                             Text("AI Hedef Planlayıcı — Ne istiyorsun?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             PillTextField(
-                                value = store.coachMemory,
-                                onValueChange = { store.coachMemory = it; store.save() },
+                                value = store.goalWish,
+                                onValueChange = { store.goalWish = it; store.save() },
                                 label = "Hedefini ve süreni anlat",
                                 placeholder = "Örn: 3 ayda göbek yağını azaltıp sıkılaşmak istiyorum, evde dambıl ve bant var",
                                 singleLine = false,
+                            )
+                            Text(
+                                "Buraya yazdıkların, girdiğin tüm ölçüler ve seçtiğin vücut bölgeleri AI Koç hafızasına kaydedilir; plan oluştururken hepsi birlikte kullanılır.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text("Vücut Hedef Şablonu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             BodyMapCard(store = store, embedded = true)

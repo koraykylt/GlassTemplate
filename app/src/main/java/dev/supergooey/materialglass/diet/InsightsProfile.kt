@@ -474,7 +474,7 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
             }
             item {
                 val scope = rememberCoroutineScope()
-                var wish by remember { mutableStateOf("") }
+                var wish by remember(store.goalWish) { mutableStateOf(store.goalWish) }
                 var months by remember { mutableIntStateOf(3) }
                 var planning by remember { mutableStateOf(false) }
                 var planError by remember { mutableStateOf<String?>(null) }
@@ -487,13 +487,27 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
 
                 Card("AI Hedef Planlayıcı") {
                     Text(
-                        "Ne istediğini, nasıl yapmak istediğini ve kaç ayda ulaşmak istediğini yaz; gerçekçi süreyi ve günlük planı birlikte çıkaralım.",
+                        "Girdiğin tüm ölçüler, seçtiğin vücut bölgeleri (${store.bodyFocus.size} bölge), alerji, sağlık/ilaç ve ekipman tercihlerin birlikte kullanılarak gerçek bir koç gibi plan hazırlanır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (store.activePlanSummary.isNotBlank()) {
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                        ) {
+                            Text(
+                                "Aktif plan hafızada: ${store.activePlanSummary.take(180)}${if (store.activePlanSummary.length > 180) "…" else ""}",
+                                Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     PillTextField(
                         value = wish,
-                        onValueChange = { wish = it },
+                        onValueChange = { wish = it; store.goalWish = it; store.save() },
                         label = "Hedefin nedir?",
                         placeholder = "Örn: Kilo alıp kaslanmak istiyorum, öğrenciyim, evde dambıl var",
                         singleLine = false,
@@ -532,6 +546,8 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
                             }
                             planning = true
                             planError = null
+                            store.goalWish = wish.trim()
+                            store.save()
                             scope.launch {
                                 try {
                                     plan = GeminiClient(store.apiKey, store.model).planGoal(coachContext(store), wish.trim(), months)
@@ -560,17 +576,41 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
+                                val tunedParams = buildList {
+                                    gp.recommendedActivity?.let { add("Aktivite: ${it.label}") }
+                                    gp.recommendedWaterGoal?.let { add("Su: $it bardak (${"%.1f".format(it * 0.25f)} L)") }
+                                }
+                                if (tunedParams.isNotEmpty()) {
+                                    Text(
+                                        tunedParams.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
                                 if (gp.feasibilityNote.isNotBlank()) Text(gp.feasibilityNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 if (gp.summary.isNotBlank()) Text(gp.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                 if (gp.dailyAdvice.isNotBlank()) Text("Beslenme: ${gp.dailyAdvice}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (gp.workoutAdvice.isNotBlank()) Text("Antrenman: ${gp.workoutAdvice}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (gp.bodyZonePlan.isNotEmpty()) {
+                                    Text("Vücut bölgesi planı", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    gp.bodyZonePlan.forEach { z ->
+                                        Text("• $z", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                }
                                 FilledTonalButton(
                                     onClick = {
                                         val snappedRate = listOf(0.25f, 0.5f, 0.75f).minByOrNull { kotlin.math.abs(it - gp.weeklyRateKg) } ?: 0.5f
-                                        store.updateProfile(p.copy(goal = gp.goalType, rateKgPerWeek = snappedRate))
+                                        val nextActivity = gp.recommendedActivity ?: p.activity
+                                        gp.recommendedWaterGoal?.let { store.waterGoal = it.coerceIn(6, 14) }
+                                        store.activePlanSummary = buildString {
+                                            append("${gp.goalType.label}, $snappedRate kg/hf, ≈${"%.1f".format(gp.estimatedMonths)} ay. ")
+                                            if (gp.summary.isNotBlank()) append(gp.summary).append(" ")
+                                            if (gp.bodyZonePlan.isNotEmpty()) append("Bölgeler: ").append(gp.bodyZonePlan.joinToString(" | "))
+                                        }.trim()
+                                        store.updateProfile(p.copy(goal = gp.goalType, rateKgPerWeek = snappedRate, activity = nextActivity))
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Önerilen hedefi uygula") }
+                                ) { Text("Tüm parametreleri uygula ve hafızaya al") }
                             }
                         }
                     }
@@ -915,7 +955,7 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
             }
             item {
                 Text(
-                    "Nourish v2.9.4 (build 26)",
+                    "Nourish v2.9.5 (build 27)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
