@@ -83,12 +83,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.components.GlassFabMenu
 import dev.supergooey.materialglass.components.GlassFabMenuItem
 import dev.supergooey.materialglass.components.GlassHorizontalFloatingToolbar
 import dev.supergooey.materialglass.components.GlassRadialMenu
 import dev.supergooey.materialglass.components.GlassRadialMenuItem
 import dev.supergooey.materialglass.components.GlassRadialMenuState
+import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
 import dev.supergooey.materialglass.components.GlassToolbarItem
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.ui.theme.MaterialGlassTheme
@@ -424,10 +426,12 @@ fun NourishApp(store: DietStore) {
                         .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    androidx.compose.material3.Surface(
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        color = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    Box(
+                        Modifier.glass(
+                            cornerRadius = 32.dp,
+                            tint = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.72f),
+                            appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Small),
+                        ),
                     ) {
                         Row(
                             Modifier.padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
@@ -437,6 +441,7 @@ fun NourishApp(store: DietStore) {
                             Text(
                                 "${undoEntry?.name ?: undoWorkout?.name ?: "Kayıt"} silindi",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.inverseOnSurface,
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f, fill = false),
                             )

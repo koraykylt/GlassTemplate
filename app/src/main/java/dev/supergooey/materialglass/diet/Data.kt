@@ -510,7 +510,7 @@ class DietStore(context: Context) {
     }
 
     fun cyclePhaseInfo(day: Long = selectedDay): CyclePhaseInfo? {
-        if (!cycleEnabled || lastPeriodStartDay <= 0L) return null
+        if (profile.sex != Sex.Female || !cycleEnabled || lastPeriodStartDay <= 0L) return null
         val len = cycleLengthDays.coerceIn(21, 40)
         val rawDiff = day - lastPeriodStartDay
         val d = (((rawDiff % len) + len) % len).toInt() + 1
@@ -856,6 +856,7 @@ class DietStore(context: Context) {
     fun updateProfile(p: Profile) {
         val weightChanged = kotlin.math.abs(p.weightKg - profile.weightKg) > 0.01f
         profile = p
+        if (p.sex != Sex.Female && cycleEnabled) cycleEnabled = false
         if (weightChanged) weights[today] = p.weightKg
         profileSet = true
         save()

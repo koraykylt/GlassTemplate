@@ -147,19 +147,31 @@
     }
     .header-title-wrap.collapsed .header-title { font-size: 24px; font-weight: 500; }
 
-    /* Cards */
+    /* Cards (Liquid Glass subtle tint + specular rim) */
     .card {
-      background: var(--surface-low);
+      background: linear-gradient(155deg, color-mix(in srgb, var(--surface-low) 84%, #fff 16%), var(--surface-low));
+      border: 1px solid color-mix(in srgb, var(--glass-border) 70%, transparent);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      backdrop-filter: blur(16px) saturate(140%);
       border-radius: var(--radius-lg);
       padding: 20px;
       display: flex; flex-direction: column; gap: 12px;
+    }
+    html.dark .card {
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.10);
     }
     .card-primary { background: var(--primary-container); color: var(--on-primary-container); }
     .card-secondary { background: var(--secondary-container); color: var(--on-secondary-container); }
     .card-tertiary { background: var(--tertiary-container); color: var(--on-tertiary-container); }
     .card-error { background: var(--error-container); color: var(--on-error-container); }
     .card-row {
-      background: var(--surface-mid); border-radius: 26px; padding: 12px 14px;
+      background: color-mix(in srgb, var(--surface-mid) 82%, transparent);
+      border: 1px solid color-mix(in srgb, var(--glass-border) 55%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      -webkit-backdrop-filter: blur(12px) saturate(135%);
+      backdrop-filter: blur(12px) saturate(135%);
+      border-radius: 26px; padding: 12px 14px;
       display: flex; align-items: center; gap: 12px;
       transition: transform 0.14s ease;
     }
@@ -210,13 +222,31 @@
     }
     .btn:active { transform: scale(0.96); }
     .btn:disabled { opacity: 0.5; }
-    .btn-primary { background: var(--primary); color: var(--on-primary); }
-    .btn-tonal { background: var(--primary-container); color: var(--on-primary-container); }
-    .btn-secondary { background: var(--surface-high); color: var(--text); }
+    .btn-primary {
+      background: var(--primary); color: var(--on-primary);
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 28%, transparent), inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+    .btn-tonal {
+      background: color-mix(in srgb, var(--primary-container) 88%, transparent);
+      color: var(--on-primary-container);
+      border: 1px solid color-mix(in srgb, var(--glass-border) 60%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+    .btn-secondary {
+      background: var(--glass-bg); color: var(--text);
+      border: 1px solid var(--glass-border);
+      -webkit-backdrop-filter: blur(14px) saturate(145%);
+      backdrop-filter: blur(14px) saturate(145%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.32);
+    }
     .btn-block { width: 100%; }
     .icon-btn {
-      width: 40px; height: 40px; min-width: 40px; border: 0; border-radius: 999px;
-      background: var(--surface-high); color: var(--text); font-size: 18px; font-weight: 600;
+      width: 40px; height: 40px; min-width: 40px; border-radius: 999px;
+      background: var(--glass-bg); color: var(--text); font-size: 18px; font-weight: 600;
+      border: 1px solid var(--glass-border);
+      -webkit-backdrop-filter: blur(16px) saturate(150%);
+      backdrop-filter: blur(16px) saturate(150%);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.36);
       display: flex; align-items: center; justify-content: center; cursor: pointer;
       transition: transform 0.12s ease;
     }
@@ -224,13 +254,17 @@
 
     .pills { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill {
-      border: 0; border-radius: 999px; padding: 9px 14px;
+      border: 1px solid color-mix(in srgb, var(--glass-border) 65%, transparent);
+      border-radius: 999px; padding: 9px 14px;
       font: 550 13px var(--font); cursor: pointer;
-      background: var(--surface-high); color: var(--text);
+      background: color-mix(in srgb, var(--surface-high) 76%, transparent); color: var(--text);
+      -webkit-backdrop-filter: blur(12px) saturate(140%);
+      backdrop-filter: blur(12px) saturate(140%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.28);
       transition: transform 0.12s ease, background 0.18s ease, color 0.18s ease;
     }
     .pill:active { transform: scale(0.94); }
-    .pill.on { background: var(--primary); color: var(--on-primary); font-weight: 650; }
+    .pill.on { background: var(--primary); color: var(--on-primary); font-weight: 650; border-color: transparent; }
 
     .seg {
       display: flex; background: var(--surface-high); border-radius: 999px; padding: 4px; gap: 4px;
@@ -731,7 +765,7 @@
     { name: 'Sade yoğurt (1 küçük kase)', emoji: '🥣', g: 150, kcal: 92, p: 5.3, c: 7, f: 5, ing: '4–5 yemek kaşığı yoğurt (150 g) · tarçın veya nane', rec: 'Tatlı isteği için tarçın, tuzlu için nane ile karıştır.', tags: 'lactose' },
   ];
   function getCycleInfo() {
-    if (!state.cycleEnabled || !state.lastPeriodStart) return null;
+    if (state.profile.sex !== 'Female' || !state.cycleEnabled || !state.lastPeriodStart) return null;
     const len = Math.max(21, Math.min(40, +state.cycleLength || 28));
     const start = new Date(state.lastPeriodStart + 'T12:00:00');
     const now = new Date(todayKey() + 'T12:00:00');
@@ -1370,11 +1404,11 @@
       <div class="field"><label>İlaç / özel notlar</label><input id="hNotesIn" value="${esc(state.healthNotes)}" placeholder="Örn: demir ilacı, tiroid ilacı" /></div>
       <div class="small" style="font-weight:600">Günlük vitamin / takviyeler</div>
       <div class="pills">${SUPP_OPTS.map((s)=>`<button class="pill ${(state.supplements||[]).includes(s)?'on':''}" data-supopt="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-      <div class="row">
+      ${p.sex === 'Female' ? `<div class="row">
         <span class="small" style="font-weight:600">🌙 Regl döngüsü takibi</span>
         <button class="pill ${state.cycleEnabled?'on':''}" id="btnToggleCycle">${state.cycleEnabled?'Açık':'Kapalı'}</button>
       </div>
-      ${state.cycleEnabled ? `<div class="field"><label>Son regl başlangıcı</label><input id="lpIn" type="date" value="${esc(state.lastPeriodStart)}" /></div>` : ''}
+      ${state.cycleEnabled ? `<div class="field"><label>Son regl başlangıcı</label><input id="lpIn" type="date" value="${esc(state.lastPeriodStart)}" /></div>` : ''}` : ''}
       <button class="btn btn-tonal btn-block" id="btnReopenOb">Kurulum sihirbazını tekrar aç</button>
     </div>`;
 
@@ -1387,10 +1421,10 @@
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
       <button class="btn btn-secondary btn-block" id="btnClear">Öğün ve geçmiş kayıtları temizle</button>
     </div>`;
-    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9.5 · iPhone Safari için optimize edildi</div>`;
+    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9.6 · iPhone Safari için optimize edildi</div>`;
 
     content.innerHTML = html;
-    content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; state.profileSet=true; save(); renderGoals(); });
+    content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; if(state.profile.sex!=='Female') state.cycleEnabled=false; state.profileSet=true; save(); renderGoals(); });
     content.querySelectorAll('[data-st]').forEach((b)=>b.onclick=()=>{
       const [k, d] = b.dataset.st.split(':');
       const v = state.profile[k] + parseFloat(d);
@@ -1423,7 +1457,7 @@
       const k=b.dataset.supopt; state.supplements=state.supplements||[];
       state.supplements=state.supplements.includes(k)?state.supplements.filter(x=>x!==k):[...state.supplements,k]; save(); renderGoals();
     });
-    $('btnToggleCycle').onclick = () => {
+    const btnCy = $('btnToggleCycle'); if (btnCy) btnCy.onclick = () => {
       state.cycleEnabled = !state.cycleEnabled;
       if (state.cycleEnabled && !state.lastPeriodStart) state.lastPeriodStart = todayKey();
       save(); renderGoals();
@@ -2037,9 +2071,13 @@ Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
     const finish = () => { state.onboardingDone = true; state.profileSet = true; save(); closeOverlay(); };
     const draw = () => {
       const p = state.profile, t = calcTargets(p);
-      let body = `<div style="display:flex;gap:6px;margin-bottom:8px">${[0,1,2,3,4].map(i=>`<div style="flex:1;height:6px;border-radius:99px;background:${i<=step?'var(--primary)':'var(--surface-high)'}"></div>`).join('')}</div>`;
-      if (step === 0) {
-        body += `<div class="card"><div class="card-title">1/5 · Hoş geldin &amp; Hedef</div>
+      const activeSteps = p.sex === 'Female' ? [0,1,2,3,4] : [0,1,2,4];
+      const total = activeSteps.length;
+      if (step >= total) step = total - 1;
+      const curId = activeSteps[step];
+      let body = `<div style="display:flex;gap:6px;margin-bottom:8px">${activeSteps.map((_,i)=>`<div style="flex:1;height:6px;border-radius:99px;background:${i<=step?'var(--primary)':'var(--surface-high)'}"></div>`).join('')}</div>`;
+      if (curId === 0) {
+        body += `<div class="card"><div class="card-title">${step+1}/${total} · Hoş geldin &amp; Hedef</div>
           <div class="field"><label>Adın (isteğe bağlı)</label><input id="obName" value="${esc(state.userName)}" placeholder="Örn: Sude"/></div>
           <div class="seg"><button class="${p.sex==='Female'?'on':''}" data-obs="Female">Kadın</button><button class="${p.sex==='Male'?'on':''}" data-obs="Male">Erkek</button></div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -2053,23 +2091,23 @@ Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
           <div class="field"><label>AI Hedef Planlayıcı — Ne istiyorsun?</label><textarea id="obWish" rows="2" placeholder="Örn: 3 ayda göbek yağını azaltıp sıkılaşmak istiyorum">${esc(state.goalWish || '')}</textarea></div>
           <div class="small">Buraya yazdıkların, girdiğin ölçüler ve seçtiğin vücut bölgeleri AI Koç hafızasına kaydedilir; plan oluştururken hepsi birlikte kullanılır.</div>
         </div>` + renderBodyMapSection(p.sex === 'Female');
-      } else if (step === 1) {
-        body += `<div class="card"><div class="card-title">2/5 · Beslenme &amp; Alerjiler</div>
+      } else if (curId === 1) {
+        body += `<div class="card"><div class="card-title">${step+1}/${total} · Beslenme &amp; Alerjiler</div>
           <div class="small">İşaretlediklerin yemek aramasında uyarı verir ve AI Koç tarafından dikkate alınır.</div>
           <div class="pills">${DIETARY.map(([k,l])=>`<button class="pill ${state.allergies.includes(k)?'on':''}" data-obal="${k}">${l}</button>`).join('')}</div>
           <div class="field"><label>Sevdiğin yemekler</label><input id="obLike" value="${esc(state.likedFoods)}" placeholder="Örn: menemen, tavuk, yulaf"/></div>
           <div class="field"><label>Sevmediğin yemekler</label><input id="obDis" value="${esc(state.dislikedFoods)}" placeholder="Örn: patlıcan, bamya"/></div>
         </div>`;
-      } else if (step === 2) {
-        body += `<div class="card"><div class="card-title">3/5 · Sağlık &amp; Vitaminler</div>
+      } else if (curId === 2) {
+        body += `<div class="card"><div class="card-title">${step+1}/${total} · Sağlık &amp; Vitaminler</div>
           <div class="small">Bilgi amaçlıdır; kalori formülünü bozmaz, AI Koç'un güvenli öneri vermesini sağlar.</div>
           <div class="pills">${HEALTH_CONDS.map(c=>`<button class="pill ${(state.healthConditions||[]).includes(c)?'on':''}" data-obhc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
           <div class="field"><label>İlaç / özel notlar</label><input id="obHn" value="${esc(state.healthNotes)}" placeholder="Örn: demir ilacı kullanıyorum"/></div>
           <div class="small" style="font-weight:600">Bugün ekranında takip edilecek vitaminler</div>
           <div class="pills">${SUPP_OPTS.map(s=>`<button class="pill ${(state.supplements||[]).includes(s)?'on':''}" data-obsup="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         </div>`;
-      } else if (step === 3) {
-        body += `<div class="card"><div class="card-title">4/5 · Döngü Takibi (İsteğe Bağlı)</div>
+      } else if (curId === 3) {
+        body += `<div class="card"><div class="card-title">${step+1}/${total} · Döngü Takibi (İsteğe Bağlı)</div>
           <div class="small">Regl öncesi ödem (+0.5–1.5 kg) ve iştah değişimlerini doğru yorumlamak için kullanılır.</div>
           <div class="seg"><button class="${!state.cycleEnabled?'on':''}" data-obcy="0">Şimdilik kapalı</button><button class="${state.cycleEnabled?'on':''}" data-obcy="1">Aç</button></div>
           ${state.cycleEnabled ? `<div class="field"><label>Son regl başlangıç tarihi</label><input id="obLp" type="date" value="${esc(state.lastPeriodStart || todayKey())}"/></div>
@@ -2089,29 +2127,29 @@ Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
       openOverlay('Kişisel Kurulum', body,
         `<div style="display:grid;grid-template-columns:${step>0?'1fr 2fr':'1fr'};gap:8px">
           ${step>0 ? `<button class="btn btn-secondary" id="obPrev">Geri</button>` : ''}
-          <button class="btn btn-primary" id="obNext">${step<4?'Devam et':'Başlayalım'}</button>
+          <button class="btn btn-primary" id="obNext">${step<total-1?'Devam et':'Başlayalım'}</button>
         </div>`
       );
-      if (step === 0) {
+      if (curId === 0) {
         $('obName').oninput = (e) => { state.userName = e.target.value; save(); };
         $('obAge').oninput = (e) => { state.profile.age = Math.max(14, Math.min(90, +e.target.value || 22)); save(); };
         $('obH').oninput = (e) => { state.profile.heightCm = Math.max(120, Math.min(220, +e.target.value || 165)); save(); };
         $('obW').oninput = (e) => { state.profile.weightKg = Math.max(30, Math.min(250, +e.target.value || 60)); save(); };
         $('obT').oninput = (e) => { state.profile.targetKg = Math.max(30, Math.min(250, +e.target.value || 56)); save(); };
         $('obWish').oninput = (e) => { state.goalWish = e.target.value; save(); };
-        overlayBody.querySelectorAll('[data-obs]').forEach(b=>b.onclick=()=>{ state.profile.sex=b.dataset.obs; save(); draw(); });
+        overlayBody.querySelectorAll('[data-obs]').forEach(b=>b.onclick=()=>{ state.profile.sex=b.dataset.obs; if(state.profile.sex!=='Female') state.cycleEnabled=false; save(); draw(); });
         overlayBody.querySelectorAll('[data-obg]').forEach(b=>b.onclick=()=>{ state.profile.goal=b.dataset.obg; save(); draw(); });
         overlayBody.querySelectorAll('[data-oba]').forEach(b=>b.onclick=()=>{ state.profile.activity=b.dataset.oba; save(); draw(); });
         wireBodyMap(overlayBody, draw);
-      } else if (step === 1) {
+      } else if (curId === 1) {
         overlayBody.querySelectorAll('[data-obal]').forEach(b=>b.onclick=()=>{ const k=b.dataset.obal; state.allergies=state.allergies.includes(k)?state.allergies.filter(x=>x!==k):[...state.allergies,k]; save(); draw(); });
         $('obLike').oninput = (e) => { state.likedFoods = e.target.value; save(); };
         $('obDis').oninput = (e) => { state.dislikedFoods = e.target.value; save(); };
-      } else if (step === 2) {
+      } else if (curId === 2) {
         overlayBody.querySelectorAll('[data-obhc]').forEach(b=>b.onclick=()=>{ const k=b.dataset.obhc; state.healthConditions=state.healthConditions||[]; state.healthConditions=state.healthConditions.includes(k)?state.healthConditions.filter(x=>x!==k):[...state.healthConditions,k]; save(); draw(); });
         $('obHn').oninput = (e) => { state.healthNotes = e.target.value; save(); };
         overlayBody.querySelectorAll('[data-obsup]').forEach(b=>b.onclick=()=>{ const k=b.dataset.obsup; state.supplements=state.supplements||[]; state.supplements=state.supplements.includes(k)?state.supplements.filter(x=>x!==k):[...state.supplements,k]; save(); draw(); });
-      } else if (step === 3) {
+      } else if (curId === 3) {
         overlayBody.querySelectorAll('[data-obcy]').forEach(b=>b.onclick=()=>{ state.cycleEnabled=b.dataset.obcy==='1'; if(state.cycleEnabled && !state.lastPeriodStart) state.lastPeriodStart=todayKey(); save(); draw(); });
         const lp=$('obLp'); if(lp) lp.onchange=(e)=>{ state.lastPeriodStart=e.target.value; save(); };
         const cl=$('obCl'); if(cl) cl.oninput=(e)=>{ state.cycleLength=Math.max(21,Math.min(40,+e.target.value||28)); save(); };
@@ -2120,7 +2158,7 @@ Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
         overlayBody.querySelectorAll('[data-obac]').forEach(b=>b.onclick=()=>{ state.accent=b.dataset.obac; save(); applyTheme(); draw(); });
       }
       const pv = $('obPrev'); if (pv) pv.onclick = () => { step--; draw(); };
-      $('obNext').onclick = () => { if (step < 4) { step++; draw(); } else finish(); };
+      $('obNext').onclick = () => { if (step < total - 1) { step++; draw(); } else finish(); };
     };
     draw();
   }

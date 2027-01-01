@@ -53,6 +53,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.components.GlassButtonSize
+import dev.supergooey.materialglass.components.GlassIconButton
+import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
+import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.ui.theme.Seeds
 import java.time.Instant
 import java.time.LocalDate
@@ -61,9 +65,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Interactive 5-step first-launch onboarding wizard in MaterialGlass style.
+ * Interactive first-launch onboarding wizard in MaterialGlass style.
  * Collects goal/profile, allergies & food preferences, health conditions & daily vitamins,
- * optional menstrual cycle tracking, and theme preference.
+ * optional menstrual cycle tracking (Female profiles only), and theme preference.
  */
 @Composable
 fun OnboardingScreen(
@@ -72,8 +76,11 @@ fun OnboardingScreen(
 ) {
     var step by remember { mutableIntStateOf(0) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val totalSteps = 5
     val p = store.profile
+    val activeSteps = if (p.sex == Sex.Female) listOf(0, 1, 2, 3, 4) else listOf(0, 1, 2, 4)
+    val totalSteps = activeSteps.size
+    val safeStepIndex = step.coerceIn(0, activeSteps.lastIndex)
+    val currentStepId = activeSteps[safeStepIndex]
     val t = store.targets
     val tr = Locale.forLanguageTag("tr-TR")
 
@@ -84,55 +91,62 @@ fun OnboardingScreen(
         onFinish()
     }
 
-    Box(
+    GlassScope(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            // Top bar: back + progress pills + skip
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (step > 0) {
-                    IconButton(onClick = { step-- }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri")
-                    }
-                } else {
-                    Spacer(Modifier.size(48.dp))
-                }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                // Top bar: liquid glass back + progress pills + skip
                 Row(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    repeat(totalSteps) { i ->
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .background(
-                                    if (i <= step) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    CircleShape,
-                                ),
-                        )
+                    if (safeStepIndex > 0) {
+                        GlassIconButton(
+                            onClick = { step = (safeStepIndex - 1).coerceAtLeast(0) },
+                            size = GlassButtonSize.Small,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri")
+                        }
+                    } else {
+                        Spacer(Modifier.size(40.dp))
+                    }
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        repeat(totalSteps) { i ->
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .background(
+                                        if (i <= safeStepIndex) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        CircleShape,
+                                    ),
+                            )
+                        }
+                    }
+                    TextButton(onClick = { finishWizard() }) {
+                        Text("Atla")
                     }
                 }
-                TextButton(onClick = { finishWizard() }) {
-                    Text("Atla")
-                }
-            }
 
-            // Content
-            AnimatedContent(
-                targetState = step,
-                modifier = Modifier.weight(1f),
+                // Content
+                AnimatedContent(
+                    targetState = currentStepId,
+                    modifier = Modifier.weight(1f),
                 label = "onboardingStep",
             ) { s ->
                 Column(
@@ -361,24 +375,31 @@ fun OnboardingScreen(
                 }
             }
 
-            // Bottom primary button
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-            ) {
-                Button(
-                    onClick = { if (step < totalSteps - 1) step++ else finishWizard() },
-                    modifier = Modifier
+                // Bottom Liquid Glass primary button
+                Box(
+                    Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = CircleShape,
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
-                    Text(
-                        if (step < totalSteps - 1) "Devam et" else "Başlayalım",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .glass(
+                                cornerRadius = 28.dp,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                                appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Medium),
+                            )
+                            .clickable { if (safeStepIndex < totalSteps - 1) step = safeStepIndex + 1 else finishWizard() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (safeStepIndex < totalSteps - 1) "Devam et" else "Başlayalım",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
                 }
             }
         }

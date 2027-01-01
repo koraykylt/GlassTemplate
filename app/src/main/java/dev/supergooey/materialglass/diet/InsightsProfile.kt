@@ -930,23 +930,25 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
                             PillToggle(s, s in store.supplements, { store.toggleSupplementOption(s) })
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Regl döngüsü takibi", style = MaterialTheme.typography.bodyMedium)
-                            val cy = store.cyclePhaseInfo(store.today)
-                            Text(
-                                if (cy != null) "${cy.emoji} ${cy.phaseName} (${cy.dayOfCycle}. gün)"
-                                else if (store.cycleEnabled) "Başlangıç tarihi seçmek için sihirbazı aç"
-                                else "Kapalı",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    if (p.sex == Sex.Female) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Regl döngüsü takibi", style = MaterialTheme.typography.bodyMedium)
+                                val cy = store.cyclePhaseInfo(store.today)
+                                Text(
+                                    if (cy != null) "${cy.emoji} ${cy.phaseName} (${cy.dayOfCycle}. gün)"
+                                    else if (store.cycleEnabled) "Başlangıç tarihi seçmek için sihirbazı aç"
+                                    else "Kapalı",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(store.cycleEnabled, {
+                                store.cycleEnabled = it
+                                if (it && store.lastPeriodStartDay == 0L) store.lastPeriodStartDay = store.today
+                                store.save()
+                            })
                         }
-                        Switch(store.cycleEnabled, {
-                            store.cycleEnabled = it
-                            if (it && store.lastPeriodStartDay == 0L) store.lastPeriodStartDay = store.today
-                            store.save()
-                        })
                     }
                     FilledTonalButton(onClick = onOpenOnboarding, modifier = Modifier.fillMaxWidth()) {
                         Text("Kurulum sihirbazını tekrar aç")
@@ -955,7 +957,7 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
             }
             item {
                 Text(
-                    "Nourish v2.9.5 (build 27)",
+                    "Nourish v2.9.6 (build 28)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

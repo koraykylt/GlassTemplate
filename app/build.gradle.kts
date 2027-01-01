@@ -16,8 +16,8 @@ android {
         applicationId = "app.nourish.diet"
         minSdk = 31
         targetSdk = 37
-        versionCode = 27
-        versionName = "2.9.5"
+        versionCode = 28
+        versionName = "2.9.6"
     }
 
     buildTypes {
