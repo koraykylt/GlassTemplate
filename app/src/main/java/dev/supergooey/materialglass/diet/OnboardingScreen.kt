@@ -72,7 +72,7 @@ fun OnboardingScreen(
 ) {
     var step by remember { mutableIntStateOf(0) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val totalSteps = 6
+    val totalSteps = 5
     val p = store.profile
     val t = store.targets
     val tr = Locale.forLanguageTag("tr-TR")
@@ -146,7 +146,7 @@ fun OnboardingScreen(
                         0 -> {
                             Text("Hoş geldin! 👋", style = Flex.style(700f, 34f))
                             Text(
-                                "Sana özel kalori, makro ve öneri planını birkaç kısa soruyla hazırlayalım.",
+                                "Hedef kilonu gir, istediğini kendi cümlelerinle anlat ve vücut şablonundan odaklanmak istediğin bölgeleri seç.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -183,19 +183,19 @@ fun OnboardingScreen(
                                     PillToggle(a.label, p.activity == a, { store.updateProfile(p.copy(activity = a)) })
                                 }
                             }
-                        }
-
-                        1 -> {
-                            Text("Vücut Hedef Şablonu", style = Flex.style(700f, 30f))
-                            Text(
-                                "Sağ üstteki Ön / Arka butonuyla iki tarafı ayrı inceleyip odaklanmak istediğin bölgeleri seçebilirsin.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text("AI Hedef Planlayıcı — Ne istiyorsun?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            PillTextField(
+                                value = store.coachMemory,
+                                onValueChange = { store.coachMemory = it; store.save() },
+                                label = "Hedefini ve süreni anlat",
+                                placeholder = "Örn: 3 ayda göbek yağını azaltıp sıkılaşmak istiyorum, evde dambıl ve bant var",
+                                singleLine = false,
                             )
+                            Text("Vücut Hedef Şablonu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             BodyMapCard(store = store, embedded = true)
                         }
 
-                        2 -> {
+                        1 -> {
                             Text("Beslenme & Alerjiler 🥗", style = Flex.style(700f, 30f))
                             Text(
                                 "Gluten, laktoz veya alerjilerini işaretle; yemek arama ve AI Koç önerileri buna kesinlikle uysun.",
@@ -223,7 +223,7 @@ fun OnboardingScreen(
                             )
                         }
 
-                        3 -> {
+                        2 -> {
                             Text("Sağlık & Vitaminler 💊", style = Flex.style(700f, 30f))
                             Text(
                                 "Bu bilgiler kalori hesabını tıbbi olarak değiştirmez; AI Koç'un sana daha güvenli ve bilinçli öneriler vermesini sağlar.",
@@ -256,7 +256,7 @@ fun OnboardingScreen(
                             }
                         }
 
-                        4 -> {
+                        3 -> {
                             Text("Döngü Takibi 🌙", style = Flex.style(700f, 30f))
                             Text(
                                 "İsteğe bağlıdır. Regl öncesi ve regl günlerindeki ödem (+0.5–1.5 kg) ile iştah değişimlerini tartıda yanlış yorumlamamak için AI Koç'a ve Analiz ekranına bilgi verir.",

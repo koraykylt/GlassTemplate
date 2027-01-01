@@ -69,6 +69,7 @@ val CookingExtras = listOf(
 data class Entry(
     val id: Long, val day: Long, val meal: Meal, val name: String, val emoji: String, val grams: Float,
     val kcal: Float, val p: Float, val c: Float, val f: Float, val source: String = "db",
+    val recipeNote: String = "",
 )
 
 /** A serving's label values, turned into per-100 g. */
@@ -265,18 +266,60 @@ data class HungerRescue(
     val c: Float,
     val f: Float,
     val note: String,
+    val ingredients: String = "",
+    val recipe: String = "",
     val tags: String = "",
 )
 
 val HungerRescueFoods = listOf(
-    HungerRescue("Maden suyu & limon", "🫧", 200f, 0f, 0f, 0f, 0f, "Sıfır kalori, mide hacmini doldurur", ""),
-    HungerRescue("Bitki çayı (rezene/yeşil çay)", "🍵", 250f, 2f, 0f, 0.4f, 0f, "Sıcak içecek açlık hissini bastırır", ""),
-    HungerRescue("Salatalık & domates tabağı", "🥒", 250f, 42f, 1.9f, 8.2f, 0.4f, "Yüksek su ve hacim, çok düşük kalori", ""),
-    HungerRescue("Ayran (1 bardak)", "🥛", 200f, 74f, 3.6f, 5.2f, 4.2f, "Hem sıvı hem protein desteği", "lactose dairy"),
-    HungerRescue("Haşlanmış yumurta (1 adet)", "🍳", 55f, 78f, 6.9f, 0.6f, 5.2f, "Uzun süre tok tutar", "egg"),
-    HungerRescue("Lor peyniri + salatalık", "🧀", 120f, 85f, 9.5f, 2.5f, 3.0f, "Hafif ve yüksek proteinli", "lactose dairy"),
-    HungerRescue("Çoban salata (yağsız)", "🥗", 250f, 55f, 2.4f, 10.5f, 0.6f, "Yüksek hacimli kurtarıcı", ""),
-    HungerRescue("Sade yoğurt (1 küçük kase)", "🥣", 150f, 92f, 5.3f, 7.0f, 5.0f, "Kremamsı ve tok tutucu", "lactose dairy"),
+    HungerRescue(
+        "Maden suyu & limon", "🫧", 200f, 3f, 0f, 0.9f, 0f, "Sıfıra yakın kalori, mide hacmini doldurur",
+        ingredients = "1 şişe sade maden suyu (200 ml) · ¼ limon suyu (≈10 ml) · birkaç buz",
+        recipe = "Soğuk maden suyuna limon sık, yavaş yudumla.",
+        tags = "",
+    ),
+    HungerRescue(
+        "Bitki çayı (rezene/yeşil çay)", "🍵", 250f, 2f, 0f, 0.4f, 0f, "Sıcak içecek açlık hissini bastırır",
+        ingredients = "1 poşet rezene/yeşil çay · 1 kupa sıcak su (250 ml) · isteğe bağlı tarçın",
+        recipe = "3–4 dk demle, şekersiz iç. Tarçın tatlı isteğini de azaltır.",
+        tags = "",
+    ),
+    HungerRescue(
+        "Salatalık & domates tabağı", "🥒", 250f, 41f, 2.0f, 9.4f, 0.4f, "Yüksek su ve hacim, çok düşük kalori",
+        ingredients = "1 orta salatalık (120 g) · 1 orta domates (130 g) · limon, tuz, nane",
+        recipe = "İri doğrayıp limon ve kuru nane ile karıştır. (Yağ eklersen: +44 kcal/tatlı kaşığı.)",
+        tags = "",
+    ),
+    HungerRescue(
+        "Ayran (1 bardak)", "🥛", 200f, 74f, 3.6f, 5.2f, 4.2f, "Hem sıvı hem protein desteği",
+        ingredients = "1 su bardağı hazır/ev ayranı (200 ml) · bir tutam tuz veya nane",
+        recipe = "Soğuk olarak nane ekleyip içebilirsin; tuzlu isteği bastırır.",
+        tags = "lactose dairy",
+    ),
+    HungerRescue(
+        "Haşlanmış yumurta (1 adet)", "🍳", 55f, 78f, 6.9f, 0.6f, 5.2f, "Uzun süre tok tutar",
+        ingredients = "1 orta boy yumurta (55 g) · tuz, karabiber veya pul biber",
+        recipe = "Kaynayan suda 7–9 dk haşla, soğuk sudan geçirip baharatla tüket.",
+        tags = "egg",
+    ),
+    HungerRescue(
+        "Lor peyniri + salatalık", "🧀", 180f, 88f, 10.2f, 4.1f, 2.8f, "Hafif ve yüksek proteinli",
+        ingredients = "3 yemek kaşığı lor peyniri (60 g) · 1 orta salatalık (120 g) · pul biber, nane",
+        recipe = "Salatalığı dilimle, üzerine baharatlı loru ekleyip atıştır.",
+        tags = "lactose dairy",
+    ),
+    HungerRescue(
+        "Çoban salata (yağsız)", "🥗", 260f, 55f, 2.4f, 11.2f, 0.5f, "Yüksek hacimli kurtarıcı",
+        ingredients = "1 orta domates (120 g) · 1 küçük salatalık (90 g) · ½ yeşil biber (25 g) · ¼ soğan (25 g) · limon",
+        recipe = "Hepsini küçük doğra, bol limon ve sumakla karıştır. (Yağsız olduğu için 55 kcal.)",
+        tags = "",
+    ),
+    HungerRescue(
+        "Sade yoğurt (1 küçük kase)", "🥣", 150f, 92f, 5.3f, 7.0f, 5.0f, "Kremamsı ve tok tutucu",
+        ingredients = "4–5 yemek kaşığı sade yoğurt (150 g) · yarım çay kaşığı tarçın veya nane",
+        recipe = "Tatlı isteği varsa tarçın, tuzlu isteği varsa nane/pul biberle karıştırıp ye.",
+        tags = "lactose dairy",
+    ),
 )
 
 val BodyZoneOptions = listOf(
@@ -674,8 +717,9 @@ class DietStore(context: Context) {
         name: String, emoji: String, grams: Float,
         kcal: Float, p: Float, c: Float, f: Float,
         meal: Meal, source: String = "db", day: Long = selectedDay,
+        recipeNote: String = "",
     ) {
-        entries += Entry(System.nanoTime(), day, meal, name, emoji, grams, kcal, p, c, f, source)
+        entries += Entry(System.nanoTime(), day, meal, name, emoji, grams, kcal, p, c, f, source, recipeNote)
         save()
     }
 
@@ -784,8 +828,17 @@ class DietStore(context: Context) {
         }
     }
 
-    fun glasses(day: Long = selectedDay) = water[day] ?: 0
-    fun addWater(delta: Int, day: Long = selectedDay) { water[day] = (glasses(day) + delta).coerceIn(0, 20); save() }
+    val waterMl = mutableStateMapOf<Long, Int>()
+
+    fun waterMlOf(day: Long = selectedDay): Int = waterMl[day] ?: ((water[day] ?: 0) * 250)
+    fun glasses(day: Long = selectedDay) = ((waterMlOf(day)) / 250f).roundToInt()
+    fun addWaterMl(deltaMl: Int, day: Long = selectedDay) {
+        val next = (waterMlOf(day) + deltaMl).coerceIn(0, 6000)
+        waterMl[day] = next
+        water[day] = (next / 250f).roundToInt()
+        save()
+    }
+    fun addWater(delta: Int, day: Long = selectedDay) = addWaterMl(delta * 250, day)
 
     fun logWeight(kg: Float) {
         weights[today] = kg
@@ -810,7 +863,8 @@ class DietStore(context: Context) {
                 entries.forEach { e ->
                     a.put(JSONObject().put("id", e.id).put("day", e.day).put("meal", e.meal.name).put("name", e.name)
                         .put("emoji", e.emoji).put("grams", e.grams.toDouble()).put("kcal", e.kcal.toDouble())
-                        .put("p", e.p.toDouble()).put("c", e.c.toDouble()).put("f", e.f.toDouble()).put("source", e.source))
+                        .put("p", e.p.toDouble()).put("c", e.c.toDouble()).put("f", e.f.toDouble()).put("source", e.source)
+                        .also { o -> if (e.recipeNote.isNotBlank()) o.put("recipeNote", e.recipeNote) })
                 }
             }.toString())
             .putString("favorites", JSONArray().also { a ->
@@ -826,6 +880,7 @@ class DietStore(context: Context) {
                 }
             }.toString())
             .putString("water", JSONObject().also { o -> water.forEach { (d, n) -> o.put(d.toString(), n) } }.toString())
+            .putString("waterMl", JSONObject().also { o -> waterMl.forEach { (d, n) -> o.put(d.toString(), n) } }.toString())
             .putString("weights", JSONObject().also { o -> weights.forEach { (d, w) -> o.put(d.toString(), w.toDouble()) } }.toString())
             .putString("creatineDays", JSONObject().also { o -> creatineDays.forEach { (d, v) -> if (v) o.put(d.toString(), true) } }.toString())
             .putString("caffeineCups", JSONObject().also { o -> caffeineCups.forEach { (d, n) -> if (n > 0) o.put(d.toString(), n) } }.toString())
@@ -1041,7 +1096,7 @@ class DietStore(context: Context) {
                     entries += Entry(
                         getLong("id"), getLong("day"), Meal.valueOf(getString("meal")), getString("name"), getString("emoji"),
                         getDouble("grams").toFloat(), getDouble("kcal").toFloat(), getDouble("p").toFloat(), getDouble("c").toFloat(),
-                        getDouble("f").toFloat(), optString("source", "db"),
+                        getDouble("f").toFloat(), optString("source", "db"), optString("recipeNote", ""),
                     )
                 }
             }
@@ -1070,6 +1125,7 @@ class DietStore(context: Context) {
         }
         runCatching {
             JSONObject(stringPref("water", "{}")).let { o -> o.keys().forEach { water[it.toLong()] = o.getInt(it) } }
+            JSONObject(stringPref("waterMl", "{}")).let { o -> o.keys().forEach { waterMl[it.toLong()] = o.getInt(it) } }
         }
         runCatching {
             JSONObject(stringPref("weights", "{}")).let { o -> o.keys().forEach { weights[it.toLong()] = o.getDouble(it).toFloat() } }

@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
@@ -307,13 +311,43 @@ fun NourishApp(store: DietStore) {
                     onDismissRequest = { editingEntry = null },
                     title = { Text("${entry.emoji} ${entry.name}", maxLines = 2) },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             Text(
                                 "${editGrams.roundToInt()} g · ${(entry.kcal * scale).roundToInt()} kcal  (P ${(entry.p * scale).roundToInt()}g · K ${(entry.c * scale).roundToInt()}g · Y ${(entry.f * scale).roundToInt()}g)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            val fallbackNote = remember(entry.name) {
+                                HungerRescueFoods.firstOrNull { it.name.equals(entry.name, ignoreCase = true) }?.let { r ->
+                                    "Malzemeler: ${r.ingredients}\n\nTarif: ${r.recipe}"
+                                }.orEmpty()
+                            }
+                            val shownRecipe = entry.recipeNote.ifBlank { fallbackNote }
+                            if (shownRecipe.isNotBlank()) {
+                                Surface(
+                                    Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "Malzemeler & Tarif",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        Text(
+                                            shownRecipe,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(0.5f to "0.5×", 1f to "1×", 1.5f to "1.5×", 2f to "2×").forEach { (mult, label) ->
                                     TextButton(
@@ -327,19 +361,28 @@ fun NourishApp(store: DietStore) {
                                 onValueChange = { editGrams = it },
                                 valueRange = 5f..maxG,
                             )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Meal.entries.forEach { m ->
-                                    TextButton(
-                                        onClick = { editMeal = m },
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Text(
-                                            m.label,
-                                            fontWeight = if (editMeal == m) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (editMeal == m) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Meal.entries.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        pair.forEach { m ->
+                                            val sel = editMeal == m
+                                            Surface(
+                                                onClick = { editMeal = m },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            ) {
+                                                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        m.label,
+                                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

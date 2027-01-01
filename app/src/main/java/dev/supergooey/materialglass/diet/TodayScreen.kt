@@ -438,20 +438,46 @@ private fun HungerHelperDialog(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Row(
+                        Column(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(item.emoji, style = MaterialTheme.typography.titleMedium)
-                            Column(Modifier.weight(1f)) {
-                                Text(item.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                Text("${item.kcal.roundToInt()} kcal · ${item.note}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(item.emoji, style = MaterialTheme.typography.titleMedium)
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("${item.kcal.roundToInt()} kcal · ${item.grams.roundToInt()} g", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                TextButton(onClick = {
+                                    val note = buildString {
+                                        if (item.ingredients.isNotBlank()) append("Malzemeler: ${item.ingredients}")
+                                        if (item.recipe.isNotBlank()) {
+                                            if (isNotEmpty()) append("\n\n")
+                                            append("Tarif: ${item.recipe}")
+                                        }
+                                    }
+                                    store.addExact(item.name, item.emoji, item.grams, item.kcal, item.p, item.c, item.f, Meal.Snack, "rescue", day, note)
+                                    onDismiss()
+                                }) { Text("+ Ekle") }
                             }
-                            TextButton(onClick = {
-                                store.addExact(item.name, item.emoji, item.grams, item.kcal, item.p, item.c, item.f, Meal.Snack, "rescue", day)
-                                onDismiss()
-                            }) { Text("+ Ekle") }
+                            if (item.ingredients.isNotBlank()) {
+                                Text(
+                                    "Malzemeler: ${item.ingredients}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            if (item.recipe.isNotBlank()) {
+                                Text(
+                                    "Tarif: ${item.recipe}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -507,38 +533,56 @@ private fun Stat(label: String, value: Int) {
 
 @Composable
 private fun WaterCard(store: DietStore, day: Long, modifier: Modifier = Modifier) {
+    val ml = store.waterMlOf(day)
     val n = store.glasses(day)
     val extra = store.extraWaterGlasses(day)
     val goal = store.effectiveWaterGoal(day)
+    val goalMl = goal * 250
     val haptics = rememberNourishHaptics()
     Surface(modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)) {
-        Row(Modifier.padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Su", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(goal.coerceAtMost(12)) { i ->
-                        val filled = i < n
-                        val scale by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = if (filled) 1f else 0.78f,
-                            animationSpec = NourishMotion.bouncyPop(),
-                            label = "dropScale",
-                        )
-                        val alpha by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = if (filled) 1f else 0.25f,
-                            animationSpec = NourishMotion.effects(),
-                            label = "dropAlpha",
-                        )
-                        Text("💧", Modifier.graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }, style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Su", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(goal.coerceAtMost(12)) { i ->
+                            val filled = i < n
+                            val scale by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (filled) 1f else 0.78f,
+                                animationSpec = NourishMotion.bouncyPop(),
+                                label = "dropScale",
+                            )
+                            val alpha by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (filled) 1f else 0.25f,
+                                animationSpec = NourishMotion.effects(),
+                                label = "dropAlpha",
+                            )
+                            Text("💧", Modifier.graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }, style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                    Text(
+                        "$ml / $goalMl ml (${"%.2f".format(ml / 1000f).replace('.', ',')} L)" + if (extra > 0) " · +${extra * 250} ml spor" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                FilledTonalIconButton(onClick = { haptics.tick(); store.addWaterMl(-250, day) }) { Icon(Icons.Rounded.Remove, "250 ml çıkar") }
+                FilledTonalIconButton(onClick = { haptics.tick(); store.addWaterMl(250, day) }) { Icon(Icons.Rounded.Add, "250 ml ekle") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(250 to "+250 ml", 500 to "+0.5 L", 1000 to "+1 L", 1500 to "+1.5 L").forEach { (amt, lbl) ->
+                    Surface(
+                        onClick = { haptics.tick(); store.addWaterMl(amt, day) },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    ) {
+                        Box(Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(lbl, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                     }
                 }
-                Text(
-                    "$n / $goal bardak (${n * 250} ml)" + if (extra > 0) " · +$extra spor" else "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
             }
-            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(-1, day) }) { Icon(Icons.Rounded.Remove, "Bir bardak çıkar") }
-            FilledTonalIconButton(onClick = { haptics.tick(); store.addWater(1, day) }) { Icon(Icons.Rounded.Add, "Bir bardak ekle") }
         }
     }
 }

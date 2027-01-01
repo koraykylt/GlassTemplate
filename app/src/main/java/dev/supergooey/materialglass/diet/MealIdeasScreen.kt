@@ -466,6 +466,20 @@ private fun RecipeCard(
             }
             FilledTonalButton(
                 onClick = {
+                    val note = buildString {
+                        if (r.ingredients.isNotEmpty()) {
+                            append("Malzemeler:\n")
+                            r.ingredients.forEach { ing ->
+                                append("• ${ing.emoji} ${ing.name}: ${ing.householdMeasure} (≈${ing.grams.roundToInt()} g)\n")
+                            }
+                        }
+                        if (r.steps.isNotEmpty()) {
+                            append("\nHazırlanışı:\n")
+                            r.steps.forEachIndexed { idx, step ->
+                                append("${idx + 1}. $step\n")
+                            }
+                        }
+                    }.trim()
                     store.addExact(
                         name = r.title,
                         emoji = r.emoji,
@@ -476,6 +490,7 @@ private fun RecipeCard(
                         f = r.totalF,
                         meal = meal,
                         source = source,
+                        recipeNote = note,
                     )
                     onAdded()
                 },
