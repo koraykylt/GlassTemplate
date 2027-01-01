@@ -234,7 +234,7 @@ fun NourishApp(store: DietStore) {
                 ) { key -> store.entries.firstOrNull { it.id == key }?.let { EntryRow(it) } }
 
                 when (val o = overlay) {
-                    Overlay.None -> {
+                    Overlay.None -> if (!showOnboarding) {
                         val exit = with(LocalDensity.current) { 140.dp.toPx() }
                         val slideAway = Modifier.offset { IntOffset(0, (menu.progress.value.coerceAtLeast(0f) * exit).roundToInt()) }
                         if (tab == Tab.Coach) {

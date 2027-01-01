@@ -911,7 +911,7 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
             }
             item {
                 Text(
-                    "Nourish v2.9 (build 22)",
+                    "Nourish v2.9.1 (build 23)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
