@@ -1910,45 +1910,55 @@
 
   let bodyIsBack = false;
   const BODY_GOALS = ['İnceltme', 'Yağ yakma', 'Sıkılaşma', 'Kas kazanımı / Genişletme'];
-  const FRONT_SPOTS = [
-    { z: 'Omuz', x: 24, y: 21, w: 52, h: 6 },
-    { z: 'Göğüs', x: 27, y: 27, w: 46, h: 8 },
-    { z: 'Kol', x: 8, y: 26, w: 16, h: 24 },
-    { z: 'Kol', x: 76, y: 26, w: 16, h: 24 },
-    { z: 'Göbek / Karın', x: 32, y: 35.5, w: 36, h: 9.5 },
-    { z: 'Bel', x: 26, y: 41.5, w: 48, h: 5.5 },
-    { z: 'Bacak', x: 25, y: 52, w: 50, h: 36 },
+  const FRONT_CALLOUTS = [
+    { z: 'Omuz', lbl: 'Omuz', ax: 39, ay: 25, left: true, py: 18 },
+    { z: 'Kol', lbl: 'Kollar', ax: 35, ay: 35, left: true, py: 35 },
+    { z: 'Bel', lbl: 'Bel / Yan', ax: 42, ay: 43, left: true, py: 52 },
+    { z: 'Göğüs', lbl: 'Göğüs', ax: 55, ay: 29, left: false, py: 24 },
+    { z: 'Göbek / Karın', lbl: 'Göbek / Karın', ax: 50, ay: 40, left: false, py: 45 },
+    { z: 'Bacak', lbl: 'Bacaklar', ax: 56, ay: 63, left: false, py: 68 },
   ];
-  const BACK_SPOTS = [
-    { z: 'Omuz', x: 24, y: 21, w: 52, h: 6 },
-    { z: 'Sırt', x: 28, y: 27, w: 44, h: 13 },
-    { z: 'Kol', x: 8, y: 26, w: 16, h: 24 },
-    { z: 'Kol', x: 76, y: 26, w: 16, h: 24 },
-    { z: 'Bel', x: 28, y: 40.5, w: 44, h: 5 },
-    { z: 'Kalça', x: 24, y: 45.5, w: 52, h: 9 },
-    { z: 'Bacak', x: 25, y: 55, w: 50, h: 34 },
+  const BACK_CALLOUTS = [
+    { z: 'Omuz', lbl: 'Omuz', ax: 39, ay: 25, left: true, py: 18 },
+    { z: 'Kol', lbl: 'Kollar', ax: 35, ay: 35, left: true, py: 35 },
+    { z: 'Bel', lbl: 'Bel', ax: 43, ay: 42, left: true, py: 52 },
+    { z: 'Sırt', lbl: 'Sırt', ax: 54, ay: 31, left: false, py: 25 },
+    { z: 'Kalça', lbl: 'Kalça', ax: 55, ay: 49, left: false, py: 48 },
+    { z: 'Bacak', lbl: 'Bacaklar', ax: 56, ay: 66, left: false, py: 69 },
   ];
+  const zAccent = (g) => !g ? '#3e8c88' : g.includes('Yağ') ? '#ef7d4f' : g.includes('İncelt') ? '#2fa39a' : g.includes('Sıkı') ? '#9c6ade' : 'var(--primary)';
+  const zShort = (g) => !g ? '' : g.includes('Yağ') ? '🔥 Yağ yakma' : g.includes('İncelt') ? '✨ İnceltme' : g.includes('Sıkı') ? '🎯 Sıkılaşma' : '💪 Kas kazanımı';
   function renderBodyMapSection(isFem) {
     const src = isFem
       ? (bodyIsBack ? './body_female_back.png' : './body_female_front.png')
       : (bodyIsBack ? './body_male_back.png' : './body_male_front.png');
-    const spots = bodyIsBack ? BACK_SPOTS : FRONT_SPOTS;
-    const zones = bodyIsBack ? ['Omuz','Sırt','Kol','Bel','Kalça','Bacak'] : ['Omuz','Göğüs','Kol','Göbek / Karın','Bel','Bacak'];
+    const list = bodyIsBack ? BACK_CALLOUTS : FRONT_CALLOUTS;
     const bf = state.bodyFocus || {};
-    const zCol = (z) => !bf[z] ? 'transparent' : (bf[z].includes('Kas') ? 'var(--primary)' : bf[z].includes('Sıkı') ? 'var(--secondary)' : 'var(--tertiary)');
-    return `<div class="card" style="align-items:center">
-      <div class="card-title" style="width:100%">Vücut hedef şablonu</div>
-      <div class="small" style="width:100%">Bölgelere dokunarak hedefini seç. Sağ üstten ön / arka değiştirebilirsin.</div>
-      <div style="position:relative;width:100%;background:var(--surface-mid);border-radius:26px;padding:12px 0;display:flex;justify-content:center">
-        <span class="small" style="position:absolute;left:14px;top:12px;font-weight:600">${bodyIsBack ? 'Arka görünüm' : 'Ön görünüm'}</span>
-        <button class="pill" id="btnFlipBody" style="position:absolute;right:10px;top:8px;padding:6px 11px;font-size:12px;background:var(--secondary-container);color:var(--on-secondary-container)">↻ ${bodyIsBack ? 'Arka' : 'Ön'}</button>
-        <div style="position:relative;width:168px;height:368px;margin-top:16px">
-          <img src="${src}" alt="Vücut silüeti" style="width:100%;height:100%;object-fit:contain;display:block;pointer-events:none"/>
-          ${spots.map((s) => `<div data-bz="${esc(s.z)}" style="position:absolute;left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%;border-radius:999px;background:${zCol(s.z)};opacity:${bf[s.z]?0.45:0};cursor:pointer"></div>`).join('')}
-        </div>
+    return `<div class="card">
+      <div class="card-title">Vücut hedef şablonu</div>
+      <div class="small">Etikete dokunup hedefini seç. Sağ üstten ön / arka değiştirebilirsin.</div>
+      <div style="position:relative;width:100%;height:348px;background:var(--surface-mid);border-radius:26px;overflow:hidden">
+        <span class="small" style="position:absolute;left:14px;top:12px;font-weight:600;z-index:2">${bodyIsBack ? 'Arka görünüm' : 'Ön görünüm'}</span>
+        <button class="pill" id="btnFlipBody" style="position:absolute;right:10px;top:8px;padding:6px 11px;font-size:12px;background:var(--secondary-container);color:var(--on-secondary-container);z-index:3">↻ ${bodyIsBack ? 'Arka' : 'Ön'}</button>
+        <img src="${src}" alt="Vücut silüeti" style="position:absolute;left:50%;top:18px;transform:translateX(-50%);width:44%;height:316px;object-fit:contain;pointer-events:none;z-index:1"/>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2">
+          ${list.map((c) => {
+            const g = bf[c.z]; const col = zAccent(g); const px = c.left ? 27 : 73; const py = c.py + 5.5;
+            return `<line x1="${px}" y1="${py}" x2="${c.ax}" y2="${c.ay}" stroke="${col}" stroke-width="${g?0.75:0.5}" stroke-linecap="round" opacity="${g?0.9:0.55}"/>
+              ${g ? `<circle cx="${c.ax}" cy="${c.ay}" r="3.4" fill="${col}" opacity="0.28"/>` : ''}
+              <circle cx="${c.ax}" cy="${c.ay}" r="1.5" fill="${col}"/>
+              <circle cx="${c.ax}" cy="${c.ay}" r="0.6" fill="#fff"/>`;
+          }).join('')}
+        </svg>
+        ${list.map((c) => {
+          const g = bf[c.z]; const col = zAccent(g);
+          return `<button data-bz="${esc(c.z)}" style="position:absolute;${c.left?'left:8px':'right:8px'};top:${c.py}%;width:92px;padding:5px 7px;border-radius:14px;border:1.5px solid ${col};background:var(--surface-low);color:var(--text);font:600 11px var(--font);text-align:center;cursor:pointer;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+            <div>${esc(c.lbl)}</div>
+            ${g ? `<div style="font-size:10px;color:${col};margin-top:1px">${zShort(g)}</div>` : ''}
+          </button>`;
+        }).join('')}
       </div>
-      <div class="pills" style="width:100%">${zones.map((z)=>`<button class="pill ${bf[z]?'on':''}" data-bz="${esc(z)}">${esc(z)}${bf[z]?' · '+esc(bf[z].split(' /')[0]):''}</button>`).join('')}</div>
-      ${Object.keys(bf).length ? `<div class="small" style="width:100%">${Object.entries(bf).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join(' · ')}</div>` : ''}
+      ${Object.keys(bf).length ? `<div class="small">${Object.entries(bf).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join(' · ')}</div>` : ''}
     </div>`;
   }
   function wireBodyMap(rootEl, rerenderFn) {
