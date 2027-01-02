@@ -84,15 +84,26 @@
     html.dark[data-accent="berry"] { --primary: #ffb0cc; --primary-container: #6e2342; --on-primary-container: #ffd8e6; --secondary-container: #472d37; }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
+    html {
       margin: 0; padding: 0; width: 100%; height: 100%;
+      min-height: -webkit-fill-available;
+      min-height: 100lvh;
+      background: var(--bg);
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    body {
+      position: fixed; inset: 0;
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      min-height: -webkit-fill-available;
+      min-height: 100lvh;
       background: var(--bg); color: var(--text); font-family: var(--font);
       overscroll-behavior-y: none; overflow: hidden;
     }
 
     #app {
-      position: relative; width: 100%; height: 100%;
-      background: var(--bg);
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      background: var(--bg); overflow: hidden;
     }
 
     /* Scroll container per tab */
@@ -299,7 +310,7 @@
     /* Floating Liquid Glass Bottom Nav */
     .bottom-nav {
       position: fixed; left: 50%; transform: translateX(-50%);
-      bottom: calc(var(--safe-bottom) + 14px);
+      bottom: max(14px, var(--safe-bottom));
       z-index: 40;
       display: flex; align-items: center; gap: 4px; padding: 6px;
       border-radius: 999px;
@@ -323,7 +334,7 @@
     /* Floating Liquid Glass Coach Bar (outside tab content so it vanishes instantly!) */
     .coach-bar {
       position: fixed; left: 16px; right: 16px;
-      bottom: calc(var(--safe-bottom) + 84px);
+      bottom: calc(max(14px, var(--safe-bottom)) + 70px);
       z-index: 39;
       display: none; align-items: center; gap: 8px;
     }
@@ -352,7 +363,7 @@
     /* Floating Glass FAB & Menu */
     .fab-wrap {
       position: fixed; right: 16px;
-      bottom: calc(var(--safe-bottom) + 86px);
+      bottom: calc(max(14px, var(--safe-bottom)) + 72px);
       z-index: 42;
       display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
     }

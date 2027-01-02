@@ -1,4 +1,4 @@
-const CACHE = 'nourish-pwa-v298';
+const CACHE = 'nourish-pwa-v299';
 const ASSETS = [
   './',
   './index.html',
