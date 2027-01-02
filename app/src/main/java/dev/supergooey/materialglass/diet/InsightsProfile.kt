@@ -752,9 +752,9 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
                     Text("Model hızı", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            "Hızlı · 3.5 Flash-Lite" to "gemini-3.5-flash-lite",
-                            "Dengeli · 3.6 Flash" to "gemini-3.6-flash",
-                            "Güçlü · 4 Hydrogen" to "gemini-4-hydrogen",
+                            "En Hızlı · 3.5 Flash-Lite" to "gemini-3.5-flash-lite",
+                            "Ultra Hızlı · 3.1 Flash-Lite" to "gemini-3.1-flash-lite",
+                            "Akıllı · Helium" to "gemini-helium",
                         ).forEach { (label, id) ->
                             PillToggle(label, store.model == id, { store.model = id; store.save() })
                         }
@@ -983,7 +983,7 @@ fun GoalsScreen(store: DietStore, onOpenOnboarding: () -> Unit = {}) {
             }
             item {
                 Text(
-                    "Nourish v2.9.8 (build 30)",
+                    "Nourish v2.9.10 (build 32)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

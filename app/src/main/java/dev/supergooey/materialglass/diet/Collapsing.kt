@@ -98,6 +98,12 @@ fun CollapsingScreen(
 ) {
     val state = rememberLazyListState()
     val density = LocalDensity.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val sidePad = when {
+        config.screenWidthDp >= 960 -> ((config.screenWidthDp - 920) / 2).dp
+        config.screenWidthDp >= 600 -> 20.dp
+        else -> 0.dp
+    }
     val top = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val bottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     val collapsePx = with(density) { (ExpandedHeader - CollapsedHeader).toPx() }
@@ -120,7 +126,7 @@ fun CollapsingScreen(
                     drawLayer(contentLayer)
                 },
         ) {
-            content(state, PaddingValues(top = top + ExpandedHeader, bottom = bottom + bottomClearance))
+            content(state, PaddingValues(start = sidePad, end = sidePad, top = top + ExpandedHeader, bottom = bottom + bottomClearance))
         }
 
         val p = progress
@@ -177,7 +183,7 @@ fun CollapsingScreen(
 
         Box(Modifier.fillMaxWidth().height(headerHeight)) {
             Column(
-                Modifier.align(Alignment.BottomStart).padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = 24.dp + sidePad, end = 24.dp + sidePad, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 Text(

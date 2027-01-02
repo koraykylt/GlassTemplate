@@ -13,6 +13,17 @@ import java.time.LocalDate
 
 class GeminiException(message: String) : Exception(message)
 
+/** Maps deprecated, removed, or blank model IDs to current fast Gemini models. */
+fun normalizeGeminiModel(raw: String): String {
+    val m = raw.trim()
+    return when {
+        m.isBlank() -> "gemini-3.5-flash-lite"
+        m == "gemini-3.6-flash" || m == "gemini-4-hydrogen" -> "gemini-3.5-flash-lite"
+        m.startsWith("gemini-2.") || m.startsWith("gemini-1.") -> "gemini-3.5-flash-lite"
+        else -> m
+    }
+}
+
 /** One food the model found in a photo, per 100 g, with its estimated weight. */
 data class ScanItem(
     val name: String, val emoji: String, var grams: Float,
@@ -277,8 +288,8 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         return items to json.optString("notes")
     }
 
-    private fun fastThinkingLevel(): String =
-        if (model.contains("flash-lite") || model.contains("3.6-flash") || model.contains("3-flash")) "minimal" else "low"
+    private fun fastThinkingLevel(targetModel: String = model): String =
+        if (targetModel.contains("flash-lite") || targetModel.contains("helium") || targetModel.contains("flash")) "minimal" else "low"
 
     /** One coach turn. The interaction id carries the conversation; the context is re-sent each turn. */
     suspend fun chat(context: String, message: String, previousId: String?): Pair<String, String?> {
@@ -576,27 +587,73 @@ class GeminiClient(private val apiKey: String, private val model: String) {
 
     private suspend fun post(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) throw GeminiException("Önce Hedefler sekmesinden Gemini API anahtarını ekle.")
-        val conn = (URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 45_000
+        val requested = body.optString("model", model).trim().ifBlank { "gemini-3.5-flash-lite" }
+        val normalized = normalizeGeminiModel(requested)
+        val candidates = listOf(normalized, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite").distinct()
+        var lastError: GeminiException? = null
+
+        for (candidate in candidates) {
+            // Try v1 stable first; if 404 on endpoint, also try v1beta.
+            for (endpoint in listOf(
+                "https://generativelanguage.googleapis.com/v1/interactions",
+                "https://generativelanguage.googleapis.com/v1beta/interactions",
+            )) {
+                val attempt = JSONObject(body.toString()).put("model", candidate)
+                attempt.optJSONObject("generation_config")?.put("thinking_level", fastThinkingLevel(candidate))
+                var res = sendOnce(endpoint, attempt)
+                if (res.first == 400 && res.second.contains("thinking", ignoreCase = true)) {
+                    attempt.optJSONObject("generation_config")?.remove("thinking_level")
+                    res = sendOnce(endpoint, attempt)
+                }
+                val code = res.first
+                val text = res.second
+                if (code in 200..299) {
+                    return@withContext try {
+                        JSONObject(text)
+                    } catch (_: Exception) {
+                        throw GeminiException("Gemini'den beklenmeyen yanıt formatı geldi.")
+                    }
+                }
+                val apiMsg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrNull()
+                if (code == 401 || code == 403) {
+                    throw GeminiException("API anahtarı geçersiz veya yetkisiz (HTTP $code). Hedefler → Gemini AI bölümünden anahtarını kontrol et.")
+                }
+                lastError = when (code) {
+                    429 -> GeminiException("Kota/hız sınırına ulaşıldı (HTTP 429). Birkaç saniye sonra tekrar dene.")
+                    -2 -> GeminiException("Gemini zaman aşımına uğradı. Daha hızlı model deneniyor…")
+                    -1 -> GeminiException("Gemini'ye ulaşılamadı. İnternet bağlantını kontrol et.")
+                    else -> GeminiException(apiMsg ?: "İstek başarısız (HTTP $code)")
+                }
+                // Network error (-1): no point looping endpoints/models.
+                if (code == -1) throw lastError
+                // 404 on v1 might be endpoint version; try v1beta for same model. Otherwise break to next model.
+                if (code == 404 && endpoint.contains("/v1/")) continue
+                // Transient/rate-limit/model-error/timeout: jump straight to next fallback model.
+                break
+            }
+        }
+        throw lastError ?: GeminiException("Gemini isteği başarısız oldu.")
+    }
+
+    private fun sendOnce(url: String, body: JSONObject): Pair<Int, String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 10_000; readTimeout = 25_000
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Api-Revision", "2026-05-20")
             setRequestProperty("x-goog-api-key", apiKey.trim())
         }
-        try {
+        return try {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrNull()
-                throw GeminiException(msg ?: "İstek başarısız (HTTP $code)")
-            }
-            try { JSONObject(text) } catch (_: Exception) {
-                throw GeminiException("Gemini'den beklenmeyen yanıt formatı geldi.")
-            }
-        } catch (e: GeminiException) { throw e
-        } catch (_: java.net.SocketTimeoutException) { throw GeminiException("Gemini zaman aşımına uğradı. İnternetini kontrol et veya daha hızlı modeli seç.")
-        } catch (_: java.io.IOException) { throw GeminiException("Gemini'ye ulaşılamadı. İnternet bağlantını kontrol et.")
-        } finally { conn.disconnect() }
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            code to text
+        } catch (_: java.net.SocketTimeoutException) {
+            -2 to "timeout"
+        } catch (_: java.io.IOException) {
+            -1 to "network"
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun extractText(res: JSONObject): String {

@@ -74,6 +74,7 @@ fun TodayScreen(
 ) {
     val activeDay = store.selectedDay
     val dailyMenu = store.dailyMenuOf(activeDay)
+    val isTablet = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     val isToday = activeDay == store.today
     val entries = store.forDay(activeDay)
     val eaten = entries.sumOf { it.kcal.toDouble() }.roundToInt()
@@ -112,70 +113,144 @@ fun TodayScreen(
                 )
             }
             if (!store.profileSet) item("setup") { SetupCard(onSetup) }
-            item("summary") {
-                Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (streak > 0 || burned > 0 || cycleInfo != null) {
+            if (isTablet) {
+                item("summary_tablet_row") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Surface(Modifier.weight(1.15f).staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                if (streak > 0 || burned > 0 || cycleInfo != null) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (streak > 0) InfoBadge("🔥 $streak gün seri", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                                        if (burned > 0) {
+                                            val bonus = (burned * store.exerciseCompensationPct / 100f).roundToInt()
+                                            val sportText = if (store.eatBackExercise) "💪 +$bonus kcal (%${store.exerciseCompensationPct} spor)" else "💪 -$burned kcal spor"
+                                            InfoBadge(sportText, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                        }
+                                        if (cycleInfo != null) InfoBadge("${cycleInfo.emoji} ${cycleInfo.phaseName} (${cycleInfo.dayOfCycle}. gün)", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                }
+                                CalorieRing(eaten, goalKcal)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    Stat("Alınan", eaten)
+                                    Stat("Hedef", goalKcal)
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("${entries.map { it.meal }.distinct().size}/4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                        Text("Öğün", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                    MacroBar("Karb", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                                    MacroBar("Yağ", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Surface(onClick = onSuggestDailyMenu, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Text(
+                                            if (store.dailyMenuLoading) "⏳ Menü hazırlanıyor…" else "✨ Günlük öğün öner",
+                                            Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    Surface(
+                                        onClick = { showHunger = true },
+                                        shape = CircleShape,
+                                        color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Text(
+                                            "🍽️ Açım — öneri al",
+                                            Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Column(Modifier.weight(0.85f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            WaterCard(store, activeDay, Modifier.staggeredEntrance(1))
+                            RoutineCard(store, activeDay)
+                        }
+                    }
+                }
+            } else {
+                item("summary") {
+                    Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggeredEntrance(0), shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (streak > 0 || burned > 0 || cycleInfo != null) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (streak > 0) {
+                                        InfoBadge("🔥 $streak gün seri", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                                    }
+                                    if (burned > 0) {
+                                        val bonus = (burned * store.exerciseCompensationPct / 100f).roundToInt()
+                                        val sportText = if (store.eatBackExercise) "💪 +$bonus kcal (%${store.exerciseCompensationPct} spor)" else "💪 -$burned kcal spor"
+                                        InfoBadge(sportText, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                    }
+                                    if (cycleInfo != null) {
+                                        InfoBadge("${cycleInfo.emoji} ${cycleInfo.phaseName} (${cycleInfo.dayOfCycle}. gün)", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                }
+                            }
+                            CalorieRing(eaten, goalKcal)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                Stat("Alınan", eaten)
+                                Stat("Hedef", goalKcal)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("${entries.map { it.meal }.distinct().size}/4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("Öğün", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                MacroBar("Karb", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                                MacroBar("Yağ", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                            }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (streak > 0) {
-                                    InfoBadge("🔥 $streak gün seri", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                                Surface(
+                                    onClick = onSuggestDailyMenu,
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        if (store.dailyMenuLoading) "⏳ Menü hazırlanıyor…" else "✨ Günlük öğün öner",
+                                        Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
                                 }
-                                if (burned > 0) {
-                                    val bonus = (burned * store.exerciseCompensationPct / 100f).roundToInt()
-                                    val sportText = if (store.eatBackExercise) "💪 +$bonus kcal (%${store.exerciseCompensationPct} spor)" else "💪 -$burned kcal spor"
-                                    InfoBadge(sportText, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                Surface(
+                                    onClick = { showHunger = true },
+                                    shape = CircleShape,
+                                    color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        "🍽️ Açım — öneri al",
+                                        Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    )
                                 }
-                                if (cycleInfo != null) {
-                                    InfoBadge("${cycleInfo.emoji} ${cycleInfo.phaseName} (${cycleInfo.dayOfCycle}. gün)", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-                                }
-                            }
-                        }
-                        CalorieRing(eaten, goalKcal)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Stat("Alınan", eaten)
-                            Stat("Hedef", goalKcal)
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("${entries.map { it.meal }.distinct().size}/4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                Text("Öğün", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            MacroBar("Protein", protein, t.protein, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            MacroBar("Karb", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                            MacroBar("Yağ", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Surface(
-                                onClick = onSuggestDailyMenu,
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                            ) {
-                                Text(
-                                    if (store.dailyMenuLoading) "⏳ Menü hazırlanıyor…" else "✨ Günlük öğün öner",
-                                    Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            Surface(
-                                onClick = { showHunger = true },
-                                shape = CircleShape,
-                                color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                Text(
-                                    "🍽️ Açım — öneri al",
-                                    Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
-                                )
                             }
                         }
                     }
@@ -206,8 +281,10 @@ fun TodayScreen(
                     )
                 }
             }
-            item("water") { WaterCard(store, activeDay, Modifier.staggeredEntrance(1)) }
-            item("routine") { RoutineCard(store, activeDay) }
+            if (!isTablet) {
+                item("water") { WaterCard(store, activeDay, Modifier.staggeredEntrance(1)) }
+                item("routine") { RoutineCard(store, activeDay) }
+            }
 
             for (meal in Meal.entries) {
                 val mealEntries = entries.filter { it.meal == meal }

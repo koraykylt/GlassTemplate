@@ -1125,8 +1125,7 @@ class DietStore(context: Context) {
         customSat = floatPref("customSat", 0.62f).coerceIn(0.08f, 1f)
         paletteStyleIndex = intPref("paletteStyleIndex", 0).coerceIn(0, 3)
         apiKey = stringPref("apiKey", "")
-        val savedModel = stringPref("model", "gemini-3.5-flash-lite").trim()
-        model = if (savedModel.isBlank() || savedModel == "gemini-helium" || savedModel == "gemini-4-hydrogen") "gemini-3.5-flash-lite" else savedModel
+        model = normalizeGeminiModel(stringPref("model", "gemini-3.5-flash-lite"))
         aiMode = intPref("aiMode", 0).coerceIn(0, 2)
     }
 

@@ -483,6 +483,37 @@
     .macro-pill { background: var(--surface-low); border-radius: 18px; padding: 8px; text-align: center; }
     .macro-pill b { display: block; font-size: 15px; }
     .macro-pill span { font-size: 11px; color: var(--text-muted); }
+    /* Tablet / iPad adaptive layout */
+    @media (min-width: 768px) {
+      .scroll-view {
+        padding-left: max(24px, calc((100vw - 880px) / 2));
+        padding-right: max(24px, calc((100vw - 880px) / 2));
+      }
+      .header-title-wrap {
+        left: max(24px, calc((100vw - 880px) / 2));
+        right: max(24px, calc((100vw - 880px) / 2));
+      }
+      .coach-bar {
+        left: max(24px, calc((100vw - 760px) / 2));
+        right: max(24px, calc((100vw - 760px) / 2));
+      }
+      .fab-wrap {
+        right: max(24px, calc((100vw - 880px) / 2));
+      }
+      .bottom-nav {
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      .nav-btn {
+        width: 74px;
+        height: 50px;
+        font-size: 11px;
+      }
+      .overlay-head, .overlay-body, .overlay-foot {
+        padding-left: max(24px, calc((100vw - 760px) / 2));
+        padding-right: max(24px, calc((100vw - 760px) / 2));
+      }
+    }
   </style>
 </head>
 <body>
@@ -764,6 +795,12 @@
     try { return Object.assign(defaultState(), JSON.parse(localStorage.getItem('nourish_web_v1') || '{}')); }
     catch { return defaultState(); }
   })();
+  const normalizeGeminiModel = (raw) => {
+    const m = String(raw || '').trim();
+    if (!m || m === 'gemini-3.6-flash' || m === 'gemini-4-hydrogen' || m.startsWith('gemini-2.') || m.startsWith('gemini-1.')) return 'gemini-3.5-flash-lite';
+    return m;
+  };
+  state.model = normalizeGeminiModel(state.model);
   if (state.profileSet && state.onboardingDone === undefined) state.onboardingDone = true;
   // Auto-clean any NaN/null corrupted entries or dailyMenus saved by the earlier reconcile() key mismatch.
   state.entries = (state.entries || []).filter((e) => e && Number.isFinite(+e.kcal) && Number.isFinite(+e.p) && Number.isFinite(+e.c) && Number.isFinite(+e.f));
@@ -926,37 +963,80 @@
 
   async function callGemini({ system, input, maxTokens = 550, schema = null, store = false, prevId = null }) {
     if (!state.apiKey.trim()) throw new Error('Önce Hedefler → Gemini AI bölümünden API anahtarını ekle.');
-    const think = (state.model.includes('flash-lite') || state.model.includes('3.6-flash') || state.model.includes('3-flash')) ? 'minimal' : 'low';
-    const body = {
-      model: state.model,
-      store,
-      system_instruction: system,
-      generation_config: { thinking_level: think, max_output_tokens: maxTokens },
-      input,
+    const requested = normalizeGeminiModel(state.model);
+    const candidates = [...new Set([requested, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])];
+    const endpoints = [
+      'https://generativelanguage.googleapis.com/v1/interactions',
+      'https://generativelanguage.googleapis.com/v1beta/interactions',
+    ];
+    let lastErr = null;
+
+    const sendOnce = async (url, payload) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': state.apiKey.trim() },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      } catch (e) {
+        if (e && e.name === 'AbortError') return { ok: false, status: -2, data: {} };
+        return { ok: false, status: -1, data: {} };
+      } finally {
+        clearTimeout(timer);
+      }
     };
-    if (prevId) body.previous_interaction_id = prevId;
-    if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema };
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Api-Revision': '2026-05-20',
-        'x-goog-api-key': state.apiKey.trim(),
-      },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error?.message || `İstek başarısız (HTTP ${res.status})`);
-    let text = '';
-    if (Array.isArray(data.steps)) {
-      for (const s of data.steps) if (s.type === 'model_output' && Array.isArray(s.content)) {
-        for (const c of s.content) if (c.type === 'text') text += c.text || '';
+
+    for (const candidate of candidates) {
+      const think = (candidate.includes('flash-lite') || candidate.includes('helium') || candidate.includes('flash')) ? 'minimal' : 'low';
+      for (const url of endpoints) {
+        const body = {
+          model: candidate,
+          store,
+          system_instruction: system,
+          generation_config: { thinking_level: think, max_output_tokens: maxTokens },
+          input,
+        };
+        if (prevId) body.previous_interaction_id = prevId;
+        if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema };
+        let res = await sendOnce(url, body);
+        if (!res.ok && res.status === 400 && String(res.data?.error?.message || '').toLowerCase().includes('thinking')) {
+          delete body.generation_config.thinking_level;
+          res = await sendOnce(url, body);
+        }
+        if (res.ok) {
+          const data = res.data || {};
+          let text = '';
+          if (Array.isArray(data.steps)) {
+            for (const s of data.steps) if (s.type === 'model_output' && Array.isArray(s.content)) {
+              for (const c of s.content) if (c.type === 'text') text += c.text || '';
+            }
+          }
+          if (!text && Array.isArray(data.outputs)) for (const o of data.outputs) if (o.text) text += o.text;
+          if (!text && data.output_text) text = data.output_text;
+          if (!text) throw new Error('Yapay zekâ boş yanıt döndürdü.');
+          return { text: text.trim(), id: data.id || null, model: candidate };
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`API anahtarı geçersiz veya yetkisiz (HTTP ${res.status}). Hedefler → Gemini AI bölümünden anahtarını kontrol et.`);
+        }
+        if (res.status === -1) {
+          throw new Error('Gemini\'ye ulaşılamadı. İnternet bağlantını kontrol et.');
+        }
+        lastErr = res.status === 429
+          ? new Error('Kota/hız sınırına ulaşıldı (HTTP 429). Birkaç saniye sonra tekrar dene.')
+          : res.status === -2
+            ? new Error('Gemini zaman aşımına uğradı. Daha hızlı model seçip tekrar dene.')
+            : new Error(res.data?.error?.message || `İstek başarısız (HTTP ${res.status})`);
+        if (res.status === 404 && url.includes('/v1/')) continue;
+        break;
       }
     }
-    if (!text && Array.isArray(data.outputs)) for (const o of data.outputs) if (o.text) text += o.text;
-    if (!text && data.output_text) text = data.output_text;
-    if (!text) throw new Error('Yapay zekâ boş yanıt döndürdü.');
-    return { text: text.trim(), id: data.id || null };
+    throw lastErr || new Error('Gemini isteği başarısız oldu.');
   }
 
   // Renderers
@@ -1484,7 +1564,7 @@
     html += `<div class="card"><div class="card-title">Gemini AI</div>
       <div class="small">API anahtarı yalnızca bu telefonun Safari belleğinde saklanır.</div>
       <div class="field"><label>API anahtarı</label><input id="apiKeyInput" type="password" value="${esc(state.apiKey)}" placeholder="AIza..." /></div>
-      <div class="pills">${[['Hızlı · 3.5 Flash-Lite','gemini-3.5-flash-lite'],['Dengeli · 3.6 Flash','gemini-3.6-flash'],['Güçlü · 4 Hydrogen','gemini-4-hydrogen']].map(([l,id])=>`<button class="pill ${state.model===id?'on':''}" data-model="${id}">${l}</button>`).join('')}</div>
+      <div class="pills">${[['En Hızlı · 3.5 Flash-Lite','gemini-3.5-flash-lite'],['Ultra Hızlı · 3.1 Flash-Lite','gemini-3.1-flash-lite'],['Akıllı · Helium','gemini-helium']].map(([l,id])=>`<button class="pill ${state.model===id?'on':''}" data-model="${id}">${l}</button>`).join('')}</div>
     </div>`;
 
     html += `<div class="card"><div class="card-title">Yemek tercihleri &amp; alerjiler</div>
@@ -1518,7 +1598,7 @@
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
       <button class="btn btn-secondary btn-block" id="btnClear">Öğün ve geçmiş kayıtları temizle</button>
     </div>`;
-    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9.8 · iPhone Safari için optimize edildi</div>`;
+    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9.10 · iPhone, iPad &amp; Safari uyumlu</div>`;
 
     content.innerHTML = html;
     content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; if(state.profile.sex!=='Female') state.cycleEnabled=false; state.profileSet=true; save(); renderGoals(); });
