@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassButtonSize
@@ -91,6 +95,9 @@ fun OnboardingScreen(
         onFinish()
     }
 
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
     GlassScope(
         Modifier
             .fillMaxSize()
@@ -100,7 +107,8 @@ fun OnboardingScreen(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             Column(Modifier.fillMaxSize()) {
                 // Top bar: liquid glass back + progress pills + skip
@@ -375,30 +383,32 @@ fun OnboardingScreen(
                 }
             }
 
-                // Bottom Liquid Glass primary button
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                ) {
+                // Bottom Liquid Glass primary button (hidden while keyboard is open so fields stay visible)
+                if (!imeVisible) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
-                            .glass(
-                                cornerRadius = 28.dp,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
-                                appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Medium),
-                            )
-                            .clickable { if (safeStepIndex < totalSteps - 1) step = safeStepIndex + 1 else finishWizard() },
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                     ) {
-                        Text(
-                            if (safeStepIndex < totalSteps - 1) "Devam et" else "Başlayalım",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .glass(
+                                    cornerRadius = 28.dp,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                                    appearance = GlassSplitButtonDefaults.appearance(GlassButtonSize.Medium),
+                                )
+                                .clickable { if (safeStepIndex < totalSteps - 1) step = safeStepIndex + 1 else finishWizard() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (safeStepIndex < totalSteps - 1) "Devam et" else "Başlayalım",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
                 }
             }

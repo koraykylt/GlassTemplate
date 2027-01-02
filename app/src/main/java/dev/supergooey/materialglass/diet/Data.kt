@@ -428,6 +428,10 @@ class DietStore(context: Context) {
     var goalWish by mutableStateOf("")
     /** Summary of the last applied AI Goal Plan (including body zone strategy) injected into AI Coach context. */
     var activePlanSummary by mutableStateOf("")
+    /** User-selected target timeframe in months (1, 2, 3, 6, 12) persisted across tabs & restarts. */
+    var goalMonths by mutableIntStateOf(3)
+    /** Serialized full GoalPlan JSON (includes personalized diet menu, workout plan & body zone plan). */
+    var activePlanJson by mutableStateOf("")
 
     /** Short-lived Undo buffers for accidental deletions. */
     var lastDeletedEntry by mutableStateOf<Entry?>(null)
@@ -899,6 +903,8 @@ class DietStore(context: Context) {
             .putString("coachMemory", coachMemory)
             .putString("goalWish", goalWish)
             .putString("activePlanSummary", activePlanSummary)
+            .putInt("goalMonths", goalMonths)
+            .putString("activePlanJson", activePlanJson)
             .putString("userName", userName)
             .putBoolean("onboardingDone", onboardingDone)
             .putString("healthConditions", JSONArray(healthConditions.toList()).toString())
@@ -946,6 +952,7 @@ class DietStore(context: Context) {
                 .put("eatBackExercise", eatBackExercise).put("exerciseCompensationPct", exerciseCompensationPct)
                 .put("workoutTimeHint", workoutTimeHint).put("coachMemory", coachMemory)
                 .put("goalWish", goalWish).put("activePlanSummary", activePlanSummary)
+                .put("goalMonths", goalMonths).put("activePlanJson", activePlanJson)
                 .put("bodyFocus", JSONObject().also { o -> bodyFocus.forEach { (k, v) -> o.put(k, v) } })
                 .put("likedFoods", likedFoods).put("dislikedFoods", dislikedFoods)
                 .put("allergies", JSONArray(allergies.toList()))
@@ -987,6 +994,8 @@ class DietStore(context: Context) {
             coachMemory = p.optString("coachMemory", coachMemory)
             goalWish = p.optString("goalWish", goalWish)
             activePlanSummary = p.optString("activePlanSummary", activePlanSummary)
+            goalMonths = p.optInt("goalMonths", goalMonths).coerceIn(1, 24)
+            activePlanJson = p.optString("activePlanJson", activePlanJson)
             p.optJSONObject("bodyFocus")?.let { bf ->
                 bodyFocus.clear()
                 bf.keys().forEach { k -> bf.optString(k).takeIf { it.isNotBlank() }?.let { bodyFocus[k] = it } }
@@ -1069,6 +1078,8 @@ class DietStore(context: Context) {
         coachMemory = stringPref("coachMemory", "")
         goalWish = stringPref("goalWish", "")
         activePlanSummary = stringPref("activePlanSummary", "")
+        goalMonths = intPref("goalMonths", 3).coerceIn(1, 24)
+        activePlanJson = stringPref("activePlanJson", "")
         userName = stringPref("userName", "")
         onboardingDone = boolPref("onboardingDone", profileSet)
         healthConditions = stringSetPref("healthConditions", emptySet())

@@ -743,7 +743,7 @@
     supplements: ['Kreatin'], supplementDays: {},
     cycleEnabled: false, lastPeriodStart: '', cycleLength: 28,
     bodyFocus: {},
-    coachMemory: '', goalWish: '', activePlanSummary: '',
+    coachMemory: '', goalWish: '', goalMonths: 3, activePlanSummary: '', activePlan: null,
     allergies: [], likedFoods: '', dislikedFoods: '', equipment: ['Bodyweight'],
     themeMode: 0, accent: 'sage', customHue: 155, customSat: 58, customShadeShift: 35,
     apiKey: '', model: 'gemini-3.5-flash-lite',
@@ -1345,21 +1345,23 @@
       ${(p.goal === 'Lose' && p.targetKg > p.weightKg + 0.5) || (p.goal === 'Gain' && p.targetKg < p.weightKg - 0.5) ? `<div class="err-txt">⚠️ Seçtiğin mod ile hedef kilon (${fmt1(p.targetKg)} kg) ters yönde görünüyor.</div>` : ''}
     </div>`;
 
+    const shownPlan = lastGoalPlan || state.activePlan;
     html += `<div class="card"><div class="card-title">AI Hedef Planlayıcı</div>
-      <div class="small">Girdiğin tüm ölçüler, seçtiğin vücut bölgeleri (${Object.keys(state.bodyFocus || {}).length} bölge), alerji, sağlık/ilaç ve ekipman tercihlerin birlikte kullanılarak gerçek bir koç gibi plan hazırlanır.</div>
-      ${state.activePlanSummary ? `<div class="small" style="background:var(--surface-high);padding:8px 10px;border-radius:14px"><b>Aktif plan hafızada:</b> ${esc(state.activePlanSummary.slice(0, 180))}${state.activePlanSummary.length > 180 ? '…' : ''}</div>` : ''}
+      <div class="small">Girdiğin tüm ölçüler, seçtiğin vücut bölgeleri (${Object.keys(state.bodyFocus || {}).length} bölge), alerji, sağlık/ilaç ve ekipman tercihlerin birlikte kullanılarak sana özel diyet menüsü ve haftalık spor programı hazırlanır.</div>
       <div class="field"><textarea id="planWish" rows="2" placeholder="Örn: Sağlıklı kilo verip sıkılaşmak istiyorum, öğrenciyim">${esc(state.goalWish || '')}</textarea></div>
-      <div class="pills" id="planMonths">${[1,2,3,6,12].map((m)=>`<button class="pill ${m===3?'on':''}" data-m="${m}">${m} ay</button>`).join('')}</div>
-      <button class="btn btn-tonal btn-block" id="btnMakePlan">Planımı oluştur</button>
-      ${lastGoalPlan ? `<div class="card card-primary" style="padding:14px">
-        <div style="font-weight:700">Öneri: ${esc(lastGoalPlan.goal_type === 'Lose' ? 'Kilo ver' : lastGoalPlan.goal_type === 'Gain' ? 'Kilo al' : 'Koru')} · ${fmt1(lastGoalPlan.weekly_rate_kg)} kg/hf · ≈${fmt1(lastGoalPlan.estimated_months)} ay</div>
-        ${(lastGoalPlan.recommended_activity || lastGoalPlan.recommended_water_goal) ? `<div class="small" style="color:inherit;font-weight:600">${lastGoalPlan.recommended_activity ? 'Aktivite: ' + esc(lastGoalPlan.recommended_activity === 'Sedentary' ? 'Hareketsiz' : lastGoalPlan.recommended_activity === 'Light' ? 'Hafif' : lastGoalPlan.recommended_activity === 'Moderate' ? 'Orta' : 'Çok aktif') : ''}${lastGoalPlan.recommended_activity && lastGoalPlan.recommended_water_goal ? ' · ' : ''}${lastGoalPlan.recommended_water_goal ? 'Su: ' + lastGoalPlan.recommended_water_goal + ' bardak (' + fmt1(lastGoalPlan.recommended_water_goal * 0.25) + ' L)' : ''}</div>` : ''}
-        <div class="small" style="color:inherit">${esc(lastGoalPlan.feasibility_note)}</div>
-        <div style="font-size:14px">${esc(lastGoalPlan.summary)}</div>
-        <div class="small" style="color:inherit"><b>Beslenme:</b> ${esc(lastGoalPlan.daily_advice)}</div>
-        <div class="small" style="color:inherit"><b>Antrenman:</b> ${esc(lastGoalPlan.workout_advice)}</div>
-        ${Array.isArray(lastGoalPlan.body_zone_plan) && lastGoalPlan.body_zone_plan.length ? `<div class="small" style="color:inherit"><b>Vücut bölgesi planı:</b><br>${lastGoalPlan.body_zone_plan.map((z)=>'• '+esc(z)).join('<br>')}</div>` : ''}
-        <button class="btn btn-primary btn-block" id="btnApplyPlan">Tüm parametreleri uygula ve hafızaya al</button>
+      <div class="pills" id="planMonths">${[1,2,3,6,12].map((m)=>`<button class="pill ${m===(state.goalMonths||3)?'on':''}" data-m="${m}">${m} ay</button>`).join('')}</div>
+      <button class="btn btn-tonal btn-block" id="btnMakePlan">${shownPlan ? 'Planı yeniden oluştur' : 'Planımı oluştur'}</button>
+      ${shownPlan ? `<div class="card card-primary" style="padding:14px">
+        <div style="font-weight:700">Öneri: ${esc(shownPlan.goal_type === 'Lose' ? 'Kilo ver' : shownPlan.goal_type === 'Gain' ? 'Kilo al' : 'Koru')} · ${fmt1(shownPlan.weekly_rate_kg)} kg/hf · ≈${fmt1(shownPlan.estimated_months)} ay</div>
+        ${(shownPlan.recommended_activity || shownPlan.recommended_water_goal) ? `<div class="small" style="color:inherit;font-weight:600">${shownPlan.recommended_activity ? 'Aktivite: ' + esc(shownPlan.recommended_activity === 'Sedentary' ? 'Hareketsiz' : shownPlan.recommended_activity === 'Light' ? 'Hafif' : shownPlan.recommended_activity === 'Moderate' ? 'Orta' : 'Çok aktif') : ''}${shownPlan.recommended_activity && shownPlan.recommended_water_goal ? ' · ' : ''}${shownPlan.recommended_water_goal ? 'Su: ' + shownPlan.recommended_water_goal + ' bardak (' + fmt1(shownPlan.recommended_water_goal * 0.25) + ' L)' : ''}</div>` : ''}
+        <div class="small" style="color:inherit">${esc(shownPlan.feasibility_note)}</div>
+        <div style="font-size:14px">${esc(shownPlan.summary)}</div>
+        ${Array.isArray(shownPlan.sample_menu) && shownPlan.sample_menu.length ? `<div style="background:rgba(255,255,255,0.22);border-radius:16px;padding:10px 12px" class="small"><b style="color:var(--on-primary-container)">🍽️ Sana özel örnek günlük menü</b><br>${shownPlan.sample_menu.map((m)=>'• '+esc(m)).join('<br>')}</div>` : ''}
+        ${Array.isArray(shownPlan.weekly_workout_plan) && shownPlan.weekly_workout_plan.length ? `<div style="background:rgba(255,255,255,0.22);border-radius:16px;padding:10px 12px" class="small"><b style="color:var(--on-primary-container)">🏋️ Haftalık antrenman programı</b><br>${shownPlan.weekly_workout_plan.map((w)=>'• '+esc(w)).join('<br>')}</div>` : ''}
+        ${Array.isArray(shownPlan.body_zone_plan) && shownPlan.body_zone_plan.length ? `<div class="small" style="color:inherit"><b>🎯 Vücut bölgesi planı:</b><br>${shownPlan.body_zone_plan.map((z)=>'• '+esc(z)).join('<br>')}</div>` : ''}
+        <div class="small" style="color:inherit"><b>Beslenme:</b> ${esc(shownPlan.daily_advice)}</div>
+        <div class="small" style="color:inherit"><b>Antrenman:</b> ${esc(shownPlan.workout_advice)}</div>
+        <button class="btn btn-primary btn-block" id="btnApplyPlan">Tüm parametreleri uygula ve kaydet</button>
       </div>` : ''}
     </div>`;
 
@@ -1421,7 +1423,7 @@
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
       <button class="btn btn-secondary btn-block" id="btnClear">Öğün ve geçmiş kayıtları temizle</button>
     </div>`;
-    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9.6 · iPhone Safari için optimize edildi</div>`;
+    html += `<div class="small" style="text-align:center;padding:8px">Nourish Web v2.9.7 · iPhone Safari için optimize edildi</div>`;
 
     content.innerHTML = html;
     content.querySelectorAll('[data-sex]').forEach((b)=>b.onclick=()=>{ state.profile.sex=b.dataset.sex; if(state.profile.sex!=='Female') state.cycleEnabled=false; state.profileSet=true; save(); renderGoals(); });
@@ -1493,17 +1495,17 @@
       }
     };
 
-    let selMonths = 3;
     content.querySelectorAll('#planMonths .pill').forEach((b)=>b.onclick=()=>{
-      selMonths = +b.dataset.m;
+      state.goalMonths = +b.dataset.m; save();
       content.querySelectorAll('#planMonths .pill').forEach(x=>x.classList.toggle('on', x===b));
     });
     $('planWish').oninput = (e) => { state.goalWish = e.target.value; save(); };
     $('btnMakePlan').onclick = async () => {
       const wish = $('planWish').value.trim();
       if (!wish) return showToast('Önce hedefini yaz');
-      state.goalWish = wish; save();
-      const btn = $('btnMakePlan'); btn.disabled = true; btn.textContent = 'Plan hazırlanıyor…';
+      const months = state.goalMonths || 3;
+      state.goalWish = wish; state.goalMonths = months; save();
+      const btn = $('btnMakePlan'); btn.disabled = true; btn.textContent = 'Kişisel diyet ve spor planın hazırlanıyor…';
       try {
         const schema = {
           type: 'object',
@@ -1513,20 +1515,23 @@
             recommended_activity: { type: 'string', enum: ['Sedentary','Light','Moderate','Active'] },
             recommended_water_goal: { type: 'integer' },
             body_zone_plan: { type: 'array', items: { type: 'string' } },
+            sample_menu: { type: 'array', items: { type: 'string' } },
+            weekly_workout_plan: { type: 'array', items: { type: 'string' } },
             feasibility_note: { type: 'string' }, summary: { type: 'string' },
             daily_advice: { type: 'string' }, workout_advice: { type: 'string' },
           },
-          required: ['goal_type','weekly_rate_kg','estimated_months','recommended_activity','recommended_water_goal','body_zone_plan','feasibility_note','summary','daily_advice','workout_advice'],
+          required: ['goal_type','weekly_rate_kg','estimated_months','recommended_activity','recommended_water_goal','body_zone_plan','sample_menu','weekly_workout_plan','feasibility_note','summary','daily_advice','workout_advice'],
         };
         const res = await callGemini({
           system: `Sen Nourish Coach'sun: pratik, kanıta dayalı bir Türk beslenme ve fitness koçusun.
 Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
-- Güncel/hedef kilo, cinsiyet, yaş, boy, BMR/TDEE, aktivite.
+- Güncel/hedef kilo, cinsiyet, yaş, boy, BMR/TDEE, makro hedefleri, aktivite.
+- sample_menu: 4-5 maddelik somut 1 günlük Türk diyet menüsü (Kahvaltı, Öğle, Ara öğün, Akşam; ev ölçüsü + yaklaşık kcal ve protein g). Sevilen yemekleri öne çıkar; alerji/intolerans ve sevmediklerini ASLA ekleme.
+- weekly_workout_plan: 3-5 günlük somut haftalık antrenman programı (SADECE mevcut ekipmanlarla ve seçili vücut bölgelerine odaklı).
 - HER SEÇİLİ VÜCUT BÖLGESİ (body_zone_plan dizisinde her seçili bölge için tek tek Türkçe "Bölge — Hedef: somut egzersiz/beslenme stratejisi" maddesi yaz).
-- Alerji/intolerans, sevilen/sevilmeyen yemekler, sağlık/ilaç, regl döngüsü (varsa) ve mevcut ekipmanlar (sadece eldeki ekipmanları öner).
-- Gain için yağlanmayı azaltmak adına 0.25-0.50 kg/hf öner; recommended_water_goal 6-14 bardak arası olsun.\n\n` + coachContext(),
-          input: `Hedef: ${wish}\nİstenen süre: ${selMonths} ay.\nTüm seçili verilerime ve vücut bölgelerime göre Türkçe plan çıkar.`,
-          maxTokens: 900, schema,
+- Sağlık/ilaç, regl döngüsü (varsa) notlarına dikkat et. Gain için 0.25-0.50 kg/hf öner; recommended_water_goal 6-14 bardak arası olsun.\n\n` + coachContext(),
+          input: `Hedef: ${wish}\nİstenen süre: ${months} ay.\nTüm seçili verilerime ve vücut bölgelerime göre Türkçe diyet menüsü ve haftalık antrenman programı çıkar.`,
+          maxTokens: 1450, schema,
         });
         lastGoalPlan = JSON.parse(res.text.replace(/^```json|```$/g, '').trim());
         renderGoals();
@@ -1536,20 +1541,25 @@ Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
     };
     const ap = $('btnApplyPlan');
     if (ap) ap.onclick = () => {
-      const snapped = [0.25,0.5,0.75].reduce((a,b)=>Math.abs(b-lastGoalPlan.weekly_rate_kg)<Math.abs(a-lastGoalPlan.weekly_rate_kg)?b:a);
-      state.profile.goal = lastGoalPlan.goal_type;
+      const gp = lastGoalPlan || state.activePlan;
+      if (!gp) return;
+      const snapped = [0.25,0.5,0.75].reduce((a,b)=>Math.abs(b-gp.weekly_rate_kg)<Math.abs(a-gp.weekly_rate_kg)?b:a);
+      state.profile.goal = gp.goal_type;
       state.profile.rateKgPerWeek = snapped;
-      if (['Sedentary','Light','Moderate','Active'].includes(lastGoalPlan.recommended_activity)) {
-        state.profile.activity = lastGoalPlan.recommended_activity;
+      if (['Sedentary','Light','Moderate','Active'].includes(gp.recommended_activity)) {
+        state.profile.activity = gp.recommended_activity;
       }
-      if (lastGoalPlan.recommended_water_goal >= 6 && lastGoalPlan.recommended_water_goal <= 14) {
-        state.waterGoal = Math.round(lastGoalPlan.recommended_water_goal);
+      if (gp.recommended_water_goal >= 6 && gp.recommended_water_goal <= 14) {
+        state.waterGoal = Math.round(gp.recommended_water_goal);
       }
-      const gl = lastGoalPlan.goal_type === 'Lose' ? 'Kilo ver' : lastGoalPlan.goal_type === 'Gain' ? 'Kilo al' : 'Koru';
-      const zp = Array.isArray(lastGoalPlan.body_zone_plan) && lastGoalPlan.body_zone_plan.length ? ' Bölgeler: ' + lastGoalPlan.body_zone_plan.join(' | ') : '';
-      state.activePlanSummary = `${gl}, ${snapped} kg/hf, ≈${fmt1(lastGoalPlan.estimated_months)} ay. ${lastGoalPlan.summary || ''}${zp}`.trim();
+      state.activePlan = gp;
+      const gl = gp.goal_type === 'Lose' ? 'Kilo ver' : gp.goal_type === 'Gain' ? 'Kilo al' : 'Koru';
+      const mp = Array.isArray(gp.sample_menu) && gp.sample_menu.length ? ' Örnek menü: ' + gp.sample_menu.join(' | ') : '';
+      const wp = Array.isArray(gp.weekly_workout_plan) && gp.weekly_workout_plan.length ? ' Antrenman: ' + gp.weekly_workout_plan.join(' | ') : '';
+      const zp = Array.isArray(gp.body_zone_plan) && gp.body_zone_plan.length ? ' Bölgeler: ' + gp.body_zone_plan.join(' | ') : '';
+      state.activePlanSummary = `${gl}, ${snapped} kg/hf, ≈${fmt1(gp.estimated_months)} ay (${state.goalMonths || 3} ay seçili). ${gp.summary || ''}${mp}${wp}${zp}`.trim();
       state.profileSet = true;
-      save(); showToast('Tüm parametreler uygulandı ve hafızaya alındı'); renderGoals();
+      save(); showToast('Tüm parametreler uygulandı ve kaydedildi'); renderGoals();
     };
   }
 

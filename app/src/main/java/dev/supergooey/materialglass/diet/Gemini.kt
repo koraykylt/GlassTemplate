@@ -62,11 +62,53 @@ data class GoalPlan(
     val recommendedActivity: Activity? = null,
     val recommendedWaterGoal: Int? = null,
     val bodyZonePlan: List<String> = emptyList(),
+    val sampleMenu: List<String> = emptyList(),
+    val weeklyWorkoutPlan: List<String> = emptyList(),
     val feasibilityNote: String,
     val summary: String,
     val dailyAdvice: String,
     val workoutAdvice: String,
-)
+) {
+    fun toJson(): String = JSONObject()
+        .put("goal_type", goalType.name)
+        .put("weekly_rate_kg", weeklyRateKg.toDouble())
+        .put("estimated_months", estimatedMonths.toDouble())
+        .put("recommended_activity", recommendedActivity?.name ?: "")
+        .put("recommended_water_goal", recommendedWaterGoal ?: 0)
+        .put("body_zone_plan", JSONArray(bodyZonePlan))
+        .put("sample_menu", JSONArray(sampleMenu))
+        .put("weekly_workout_plan", JSONArray(weeklyWorkoutPlan))
+        .put("feasibility_note", feasibilityNote)
+        .put("summary", summary)
+        .put("daily_advice", dailyAdvice)
+        .put("workout_advice", workoutAdvice)
+        .toString()
+
+    companion object {
+        fun fromJson(raw: String): GoalPlan? = runCatching {
+            if (raw.isBlank()) return null
+            val o = JSONObject(raw)
+            fun listOf(key: String): List<String> {
+                val a = o.optJSONArray(key) ?: return emptyList()
+                return (0 until a.length()).mapNotNull { a.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+            }
+            GoalPlan(
+                goalType = runCatching { GoalType.valueOf(o.optString("goal_type", GoalType.Maintain.name)) }.getOrDefault(GoalType.Maintain),
+                weeklyRateKg = o.optDouble("weekly_rate_kg", 0.5).toFloat().coerceIn(0.25f, 1.0f),
+                estimatedMonths = o.optDouble("estimated_months", 3.0).toFloat().coerceIn(0.5f, 36f),
+                recommendedActivity = o.optString("recommended_activity", "").takeIf { it.isNotBlank() }?.let { runCatching { Activity.valueOf(it) }.getOrNull() },
+                recommendedWaterGoal = o.optInt("recommended_water_goal", 0).takeIf { it in 6..14 },
+                bodyZonePlan = listOf("body_zone_plan"),
+                sampleMenu = listOf("sample_menu"),
+                weeklyWorkoutPlan = listOf("weekly_workout_plan"),
+                feasibilityNote = o.optString("feasibility_note"),
+                summary = o.optString("summary"),
+                dailyAdvice = o.optString("daily_advice"),
+                workoutAdvice = o.optString("workout_advice"),
+            )
+        }.getOrNull()
+    }
+}
 
 fun Bitmap.toJpeg(quality: Int = 85): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
@@ -253,7 +295,7 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         return extractText(post(body)).trim()
     }
 
-    /** Interactive Goal Planner: turns a free-text goal + desired timeframe + ALL profile & body-zone selections into an actionable coach plan. */
+    /** Interactive Goal Planner: turns a free-text goal + desired timeframe + ALL profile & body-zone selections into an actionable coach plan with concrete diet menu & weekly workout schedule. */
     suspend fun planGoal(context: String, wish: String, months: Int): GoalPlan {
         val schema = JSONObject("""
             {"type":"object","properties":{
@@ -263,22 +305,26 @@ class GeminiClient(private val apiKey: String, private val model: String) {
               "recommended_activity":{"type":"string","enum":["Sedentary","Light","Moderate","Active"]},
               "recommended_water_goal":{"type":"integer"},
               "body_zone_plan":{"type":"array","items":{"type":"string"}},
+              "sample_menu":{"type":"array","items":{"type":"string"}},
+              "weekly_workout_plan":{"type":"array","items":{"type":"string"}},
               "feasibility_note":{"type":"string"},
               "summary":{"type":"string"},
               "daily_advice":{"type":"string"},
               "workout_advice":{"type":"string"}
-            },"required":["goal_type","weekly_rate_kg","estimated_months","recommended_activity","recommended_water_goal","body_zone_plan","feasibility_note","summary","daily_advice","workout_advice"]}
+            },"required":["goal_type","weekly_rate_kg","estimated_months","recommended_activity","recommended_water_goal","body_zone_plan","sample_menu","weekly_workout_plan","feasibility_note","summary","daily_advice","workout_advice"]}
         """.trimIndent())
         val req = buildString {
             appendLine("Kullanıcının yazdığı hedef: $wish")
             appendLine("İstenen süre: $months ay.")
-            appendLine("ÖNEMLİ: Sistem bilgisindeki TÜM seçimleri (güncel/hedef kilo, BMR/TDEE, aktivite, alerji/intolerans, sağlık/ilaç/takviye, regl döngüsü, sevilen/sevilmeyen yemekler, ekipman ve seçili VÜCUT BÖLGE HEDEFLERİ) eksiksiz dikkate alarak gerçek bir koç gibi Türkçe, uygulanabilir ve tutarlı bir plan çıkar.")
+            appendLine("ÖNEMLİ: Sistem bilgisindeki TÜM seçimleri (güncel/hedef kilo, BMR/TDEE, makro hedefleri, aktivite, alerji/intolerans, sağlık/ilaç/takviye, regl döngüsü, sevilen/sevilmeyen yemekler, ekipman ve seçili VÜCUT BÖLGE HEDEFLERİ) eksiksiz dikkate al.")
+            appendLine("sample_menu dizisinde kullanıcının günlük kalori/protein hedefine uygun, sevdiği yemekleri önceliklendiren, alerji/sevmediklerini ASLA içermeyen somut 1 günlük Türk diyet menüsü yaz (Kahvaltı, Öğle, Ara öğün, Akşam; ev ölçüsü + yaklaşık kcal ve protein g).")
+            appendLine("weekly_workout_plan dizisinde SADECE kullanıcının elindeki ekipmanlarla ve seçili vücut bölgelerine odaklı haftalık 3–5 günlük net antrenman programı yaz.")
         }
         val body = JSONObject()
             .put("model", model)
             .put("store", false)
             .put("system_instruction", GOAL_PLAN_PROMPT + "\n\n" + context)
-            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 900))
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 1450))
             .put("input", req)
             .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
         val text = extractText(post(body))
@@ -294,17 +340,19 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             runCatching { Activity.valueOf(it) }.getOrNull()
         }
         val recWater = json.optInt("recommended_water_goal", 0).takeIf { it in 6..14 }
-        val zoneArr = json.optJSONArray("body_zone_plan")
-        val zones = if (zoneArr != null) {
-            (0 until zoneArr.length()).mapNotNull { zoneArr.optString(it).trim().takeIf { s -> s.isNotBlank() } }
-        } else emptyList()
+        fun readList(key: String): List<String> {
+            val arr = json.optJSONArray(key) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+        }
         return GoalPlan(
             goalType = gt,
             weeklyRateKg = rate,
             estimatedMonths = estMonths,
             recommendedActivity = recAct,
             recommendedWaterGoal = recWater,
-            bodyZonePlan = zones,
+            bodyZonePlan = readList("body_zone_plan"),
+            sampleMenu = readList("sample_menu"),
+            weeklyWorkoutPlan = readList("weekly_workout_plan"),
             feasibilityNote = json.optString("feasibility_note"),
             summary = json.optString("summary"),
             dailyAdvice = json.optString("daily_advice"),
@@ -451,6 +499,8 @@ Output rules:
 - Calculate `estimated_months` realistically from the target weight difference and chosen weekly rate.
 - Choose `recommended_activity` ("Sedentary", "Light", "Moderate", "Active") matching the user's actual routine & goal (note: if eat-back exercise is used, prefer Sedentary/Light to avoid double counting).
 - Choose `recommended_water_goal` (integer glasses of 250 ml, 6–14, scaled to body weight and activity).
+- `sample_menu`: array of 4–5 concrete Turkish daily meal items matching the user's daily kcal & protein target (e.g. "Kahvaltı: 2 haşlanmış yumurta, 1 dilim tam buğday ekmek, 5 zeytin, domates-salatalık (≈380 kcal, 20 g P)"). Favor liked foods; STRICTLY exclude allergies/intolerances/disliked foods.
+- `weekly_workout_plan`: array of 3–5 concrete weekly workout days using ONLY the user's available equipment and addressing ALL selected `bodyFocus` zones (e.g. "Pzt (Karın & Alt Vücut): Squat 3×12, Glute bridge 3×15, Plank 3×40 sn").
 - `feasibility_note`: one concise Turkish sentence stating whether their desired timeframe is realistic, fast, or comfortable (with approximate kg/month).
 - `summary`: 2 short Turkish sentences summarizing how to reach the goal ("şöyle şöyle yaparsan şu kadar sürede olur").
 - `daily_advice`: 1-2 short Turkish sentences on daily calories/protein/Turkish meal strategy (respect allergies, meds, liked/disliked foods!).
