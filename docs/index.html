@@ -765,6 +765,16 @@
     catch { return defaultState(); }
   })();
   if (state.profileSet && state.onboardingDone === undefined) state.onboardingDone = true;
+  // Auto-clean any NaN/null corrupted entries or dailyMenus saved by the earlier reconcile() key mismatch.
+  state.entries = (state.entries || []).filter((e) => e && Number.isFinite(+e.kcal) && Number.isFinite(+e.p) && Number.isFinite(+e.c) && Number.isFinite(+e.f));
+  if (state.dailyMenus && typeof state.dailyMenus === 'object') {
+    for (const k of Object.keys(state.dailyMenus)) {
+      const dm = state.dailyMenus[k];
+      if (!dm || !Number.isFinite(+dm.totalKcal) || !Array.isArray(dm.meals) || dm.meals.some((m) => !Number.isFinite(+m.kcal))) {
+        delete state.dailyMenus[k];
+      }
+    }
+  }
   const HEALTH_CONDS = ['İnsülin direnci','Tiroid / Hipotiroid','PCOS','Reflü / Gastrit','Demir eksikliği','Yüksek kolesterol','Hipertansiyon'];
   const SUPP_OPTS = ['Kreatin','D Vitamini','B12','Demir','Magnezyum','Omega-3','Çinko'];
   const HUNGER_RESCUE = [
@@ -2101,7 +2111,7 @@ Sistem bilgisindeki TÜM seçimleri eksiksiz kullan (hiçbirini yok sayma):
           const g = Math.max(2, Math.min(2000, +x.estimated_grams || 50));
           return {
             name: x.name, emoji: x.emoji || '🍽️', measure: x.household_measure || '1 porsiyon',
-            grams: g, kcal: rec.kcal * g / 100, p: rec.p * g / 100, c: rec.c * g / 100, f: rec.f * g / 100,
+            grams: g, kcal: rec.kcal100 * g / 100, p: rec.p100 * g / 100, c: rec.c100 * g / 100, f: rec.f100 * g / 100,
           };
         });
         const grams = ings.reduce((s, i) => s + i.grams, 0);
