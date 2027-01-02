@@ -70,8 +70,10 @@ fun TodayScreen(
     onQuickAddMeal: (Meal) -> Unit,
     onEditEntry: (Entry) -> Unit,
     onAskCoach: (String) -> Unit = {},
+    onSuggestDailyMenu: () -> Unit = {},
 ) {
     val activeDay = store.selectedDay
+    val dailyMenu = store.dailyMenuOf(activeDay)
     val isToday = activeDay == store.today
     val entries = store.forDay(activeDay)
     val eaten = entries.sumOf { it.kcal.toDouble() }.roundToInt()
@@ -145,20 +147,51 @@ fun TodayScreen(
                             MacroBar("Karb", carbs, t.carbs, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
                             MacroBar("Yağ", fat, t.fat, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                         }
-                        Surface(
-                            onClick = { showHunger = true },
-                            shape = CircleShape,
-                            color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                "🍽️ Kalorim doldu / Açım — öneri al",
-                                Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
-                            )
+                            Surface(
+                                onClick = onSuggestDailyMenu,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    if (store.dailyMenuLoading) "⏳ Menü hazırlanıyor…" else "✨ Günlük öğün öner",
+                                    Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Surface(
+                                onClick = { showHunger = true },
+                                shape = CircleShape,
+                                color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    "🍽️ Açım — öneri al",
+                                    Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (goalKcal - eaten <= 250) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
+                }
+            }
+            if (store.dailyMenuLoading || store.dailyMenuError != null || dailyMenu != null) {
+                item("daily_menu") {
+                    DailyMenuCard(
+                        store = store,
+                        day = activeDay,
+                        plan = dailyMenu,
+                        loading = store.dailyMenuLoading,
+                        error = store.dailyMenuError,
+                        onRefresh = onSuggestDailyMenu,
+                        onDismissError = { store.dailyMenuError = null },
+                    )
                 }
             }
             if (showHunger) {
@@ -179,6 +212,7 @@ fun TodayScreen(
             for (meal in Meal.entries) {
                 val mealEntries = entries.filter { it.meal == meal }
                 val hasYesterday = store.hasYesterdayMeal(meal, activeDay)
+                val mealSuggestion = dailyMenu?.meals?.firstOrNull { it.meal == meal }
                 item("h-$meal") {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 14.dp),
@@ -206,20 +240,63 @@ fun TodayScreen(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
                         ) {
-                            Row(
-                                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    "+ ${meal.label} ekle",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (hasYesterday) {
-                                    TextButton(onClick = { store.repeatYesterdayMeal(meal, activeDay) }) {
-                                        Icon(Icons.Rounded.Replay, null, modifier = Modifier.size(16.dp))
-                                        Text("  Dünkünü tekrarla", style = MaterialTheme.typography.labelMedium)
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        "+ ${meal.label} ekle",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (hasYesterday) {
+                                        TextButton(onClick = { store.repeatYesterdayMeal(meal, activeDay) }) {
+                                            Icon(Icons.Rounded.Replay, null, modifier = Modifier.size(16.dp))
+                                            Text("  Dünkünü tekrarla", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                                if (mealSuggestion != null) {
+                                    val r = mealSuggestion.recipe
+                                    Surface(
+                                        onClick = {
+                                            store.addExact(
+                                                meal = meal,
+                                                name = r.title,
+                                                emoji = r.emoji,
+                                                grams = r.totalGrams,
+                                                kcal = r.totalKcal,
+                                                p = r.totalP,
+                                                c = r.totalC,
+                                                f = r.totalF,
+                                                source = "ai",
+                                                day = activeDay,
+                                                recipeNote = formatRecipeNote(r),
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                "✨ ${r.emoji} ${r.title} (${r.totalKcal.roundToInt()} kcal)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                "Ekle",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -586,3 +663,169 @@ private fun WaterCard(store: DietStore, day: Long, modifier: Modifier = Modifier
         }
     }
 }
+
+@Composable
+private fun DailyMenuCard(
+    store: DietStore,
+    day: Long,
+    plan: DailyMealPlan?,
+    loading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onDismissError: () -> Unit,
+) {
+    var expandedMeal by remember { mutableStateOf<Meal?>(null) }
+    val haptics = rememberNourishHaptics()
+    Surface(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "✨ Bugünün AI Öğün Planı",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    if (plan != null) {
+                        Text(
+                            "Toplam: ${plan.totalKcal.roundToInt()} kcal · ${plan.totalP.roundToInt()} g protein",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+                TextButton(enabled = !loading, onClick = onRefresh) {
+                    Text(if (loading) "…" else "Yenile")
+                }
+            }
+            if (loading) {
+                Text(
+                    "Sana özel 4 öğünlük diyet menün, ev ölçülü malzemeler ve tarifler hesaplanıyor…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (error != null) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onDismissError) { Text("Tamam") }
+                    }
+                }
+            }
+            if (plan != null) {
+                if (plan.note.isNotBlank()) {
+                    Text(plan.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                plan.meals.forEach { ms ->
+                    val r = ms.recipe
+                    val isExp = expandedMeal == ms.meal
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "${ms.meal.label} · ${r.prepMinutes} dk",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        "${r.emoji} ${r.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        "${r.totalKcal.roundToInt()} kcal · P ${r.totalP.roundToInt()}g · K ${r.totalC.roundToInt()}g · Y ${r.totalF.roundToInt()}g",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = { expandedMeal = if (isExp) null else ms.meal }) {
+                                    Text(if (isExp) "Gizle" else "Tarif")
+                                }
+                                Surface(
+                                    onClick = {
+                                        haptics.tick()
+                                        store.addExact(
+                                            meal = ms.meal,
+                                            name = r.title,
+                                            emoji = r.emoji,
+                                            grams = r.totalGrams,
+                                            kcal = r.totalKcal,
+                                            p = r.totalP,
+                                            c = r.totalC,
+                                            f = r.totalF,
+                                            source = "ai",
+                                            day = day,
+                                            recipeNote = formatRecipeNote(r),
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Text(
+                                        "Ekle",
+                                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                            if (isExp) {
+                                Text("Malzemeler", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                r.ingredients.forEach { ing ->
+                                    Text(
+                                        "• ${ing.householdMeasure} ${ing.name} (${ing.grams.toInt()} g · ${ing.kcal.roundToInt()} kcal)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (r.steps.isNotEmpty()) {
+                                    Text("Hazırlanışı", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    r.steps.forEachIndexed { idx, s ->
+                                        Text("${idx + 1}. $s", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        haptics.tick()
+                        plan.meals.forEach { ms ->
+                            val r = ms.recipe
+                            store.addExact(
+                                meal = ms.meal,
+                                name = r.title,
+                                emoji = r.emoji,
+                                grams = r.totalGrams,
+                                kcal = r.totalKcal,
+                                p = r.totalP,
+                                c = r.totalC,
+                                f = r.totalF,
+                                source = "ai",
+                                day = day,
+                                recipeNote = formatRecipeNote(r),
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("4 öğünün tamamını bugüne ekle")
+                }
+            }
+        }
+    }
+}
+

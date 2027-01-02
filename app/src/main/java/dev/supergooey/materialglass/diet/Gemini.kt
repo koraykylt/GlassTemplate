@@ -110,6 +110,121 @@ data class GoalPlan(
     }
 }
 
+/** One structured meal suggestion (with exact reconciled ingredient math & recipe) for a specific Meal slot. */
+data class DailyMealSuggestion(
+    val meal: Meal,
+    val recipe: MealRecipe,
+)
+
+/** Persistent daily 4-meal plan displayed directly on the Today home screen. */
+data class DailyMealPlan(
+    val day: Long,
+    val note: String,
+    val meals: List<DailyMealSuggestion>,
+) {
+    val totalKcal: Float get() = meals.sumOf { it.recipe.totalKcal.toDouble() }.toFloat()
+    val totalP: Float get() = meals.sumOf { it.recipe.totalP.toDouble() }.toFloat()
+
+    fun toJson(): String = JSONObject()
+        .put("day", day)
+        .put("note", note)
+        .put("meals", JSONArray().also { arr ->
+            meals.forEach { ms ->
+                val r = ms.recipe
+                arr.put(
+                    JSONObject()
+                        .put("meal", ms.meal.name)
+                        .put("title", r.title)
+                        .put("emoji", r.emoji)
+                        .put("prep_minutes", r.prepMinutes)
+                        .put("summary", r.summary)
+                        .put("steps", JSONArray(r.steps))
+                        .put("ingredients", JSONArray().also { ia ->
+                            r.ingredients.forEach { ing ->
+                                ia.put(
+                                    JSONObject()
+                                        .put("name", ing.name)
+                                        .put("emoji", ing.emoji)
+                                        .put("household_measure", ing.householdMeasure)
+                                        .put("grams", ing.grams.toDouble())
+                                        .put("kcal100", ing.kcal100.toDouble())
+                                        .put("p100", ing.p100.toDouble())
+                                        .put("c100", ing.c100.toDouble())
+                                        .put("f100", ing.f100.toDouble())
+                                )
+                            }
+                        })
+                )
+            }
+        })
+        .toString()
+
+    companion object {
+        fun fromJson(raw: String): DailyMealPlan? = runCatching {
+            if (raw.isBlank()) return null
+            val o = JSONObject(raw)
+            val day = o.optLong("day", 0L)
+            val note = o.optString("note")
+            val ma = o.optJSONArray("meals") ?: return null
+            val list = (0 until ma.length()).mapNotNull { i ->
+                val m = ma.optJSONObject(i) ?: return@mapNotNull null
+                val meal = runCatching { Meal.valueOf(m.optString("meal", Meal.Snack.name)) }.getOrDefault(Meal.Snack)
+                val ia = m.optJSONArray("ingredients") ?: JSONArray()
+                val ings = (0 until ia.length()).mapNotNull { j ->
+                    val x = ia.optJSONObject(j) ?: return@mapNotNull null
+                    val name = x.optString("name").trim()
+                    if (name.isBlank()) return@mapNotNull null
+                    val (v, _) = Nutrition.reconcile(
+                        x.optDouble("kcal100").toFloat(),
+                        x.optDouble("p100").toFloat(),
+                        x.optDouble("c100").toFloat(),
+                        x.optDouble("f100").toFloat(),
+                    )
+                    ParsedIngredient(
+                        name = name,
+                        emoji = x.optString("emoji", "🍽️").ifBlank { "🍽️" },
+                        householdMeasure = x.optString("household_measure", "1 porsiyon"),
+                        grams = x.optDouble("grams", 50.0).toFloat().coerceIn(2f, 2000f),
+                        kcal100 = v[0],
+                        p100 = v[1],
+                        c100 = v[2],
+                        f100 = v[3],
+                        adjusted = false,
+                    )
+                }
+                val sa = m.optJSONArray("steps") ?: JSONArray()
+                val steps = (0 until sa.length()).mapNotNull { sa.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+                DailyMealSuggestion(
+                    meal = meal,
+                    recipe = MealRecipe(
+                        title = m.optString("title", "Öneri").trim(),
+                        emoji = m.optString("emoji", meal.emoji).ifBlank { meal.emoji },
+                        prepMinutes = m.optInt("prep_minutes", 10).coerceIn(1, 120),
+                        summary = m.optString("summary"),
+                        ingredients = ings,
+                        steps = steps,
+                    ),
+                )
+            }
+            if (list.isEmpty()) null else DailyMealPlan(day = day, note = note, meals = list)
+        }.getOrNull()
+    }
+}
+
+fun formatRecipeNote(recipe: MealRecipe): String = buildString {
+    if (recipe.ingredients.isNotEmpty()) {
+        appendLine("Malzemeler:")
+        recipe.ingredients.forEach { ing ->
+            appendLine("• ${ing.householdMeasure} ${ing.name} (${ing.grams.toInt()} g)")
+        }
+    }
+    if (recipe.steps.isNotEmpty()) {
+        if (isNotEmpty()) appendLine()
+        appendLine("Tarif (${recipe.prepMinutes} dk):")
+        recipe.steps.forEachIndexed { idx, s -> appendLine("${idx + 1}. $s") }
+    }
+}.trim()
+
 fun Bitmap.toJpeg(quality: Int = 85): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
 /**
@@ -358,6 +473,78 @@ class GeminiClient(private val apiKey: String, private val model: String) {
             dailyAdvice = json.optString("daily_advice"),
             workoutAdvice = json.optString("workout_advice"),
         )
+    }
+
+    /** Generates a personalized 4-meal daily Turkish menu with app-reconciled ingredient math & step-by-step recipes. */
+    suspend fun generateDailyMenu(context: String, day: Long, targetKcal: Int, targetProtein: Int): DailyMealPlan {
+        val schema = JSONObject("""
+            {"type":"object","properties":{
+              "note":{"type":"string"},
+              "meals":{"type":"array","items":{"type":"object","properties":{
+                "meal":{"type":"string","enum":["Breakfast","Lunch","Dinner","Snack"]},
+                "title":{"type":"string"},
+                "emoji":{"type":"string"},
+                "prep_minutes":{"type":"integer"},
+                "summary":{"type":"string"},
+                "steps":{"type":"array","items":{"type":"string"}},
+                "ingredients":{"type":"array","items":{"type":"object","properties":{
+                  "name":{"type":"string"},
+                  "emoji":{"type":"string"},
+                  "household_measure":{"type":"string"},
+                  "estimated_grams":{"type":"number"},
+                  "kcal_per_100g":{"type":"number"},
+                  "protein_g_per_100g":{"type":"number"},
+                  "carbs_g_per_100g":{"type":"number"},
+                  "fat_g_per_100g":{"type":"number"}
+                },"required":["name","household_measure","estimated_grams","kcal_per_100g","protein_g_per_100g","carbs_g_per_100g","fat_g_per_100g"]}}
+              },"required":["meal","title","emoji","prep_minutes","steps","ingredients"]}}
+            },"required":["note","meals"]}
+        """.trimIndent())
+        val req = buildString {
+            appendLine("Bugün için TAM 4 öğünlük (Breakfast, Lunch, Dinner, Snack) kişisel Türk diyet menüsü ve tarifleri oluştur.")
+            appendLine("Günlük hedef: $targetKcal kcal, protein $targetProtein g (tüm 4 öğünün toplamı bu hedefe mümkün olduğunca yakın olsun).")
+            appendLine("Kurallar:")
+            appendLine("- Alerji/intolerans ve sevmediği yemekleri ASLA kullanma.")
+            appendLine("- Sevdiği yemeklere öncelik ver; öğrenci dostu, pratik ev yemekleri olsun.")
+            appendLine("- Sağlık/ilaç notlarına dikkat et (ör. demir eksikliği varsa çay/kahve/süt ürününü ana öğünden ayrı saatte öner).")
+            appendLine("- Her malzeme için gerçekçi ev ölçüsü (`household_measure`: adet, yemek kaşığı, tatlı kaşığı, su bardağı, dilim, kase) + doğru `estimated_grams` + PİŞMİŞ/HAZIR HALDE 100 g başına fiziksel olarak tutarlı besin değerleri (`4*p+4*c+9*f ≈ kcal`, `p+c+f <= 100`) ver. Pişirme yağını (zeytinyağı/tereyağı) unutma.")
+            appendLine("- Her öğün için 3-4 kısa, uygulanabilir Türkçe tarif adımı (`steps`) yaz.")
+        }
+        val body = JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("system_instruction", RECIPE_PROMPT + "\n\n" + context)
+            .put("generation_config", JSONObject().put("thinking_level", fastThinkingLevel()).put("max_output_tokens", 2200))
+            .put("input", req)
+            .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", schema))
+        val text = extractText(post(body))
+        val json = try {
+            JSONObject(text.trim().removePrefix("```json").removeSuffix("```").trim())
+        } catch (_: Exception) {
+            throw GeminiException("Günlük menü okunamadı. Tekrar dene.")
+        }
+        val arr = json.optJSONArray("meals") ?: throw GeminiException("Günlük menü boş döndü.")
+        val list = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val meal = runCatching { Meal.valueOf(o.optString("meal", Meal.Snack.name)) }.getOrDefault(Meal.Snack)
+            val ings = parseIngredients(o.optJSONArray("ingredients"))
+            if (ings.isEmpty()) return@mapNotNull null
+            val sa = o.optJSONArray("steps") ?: JSONArray()
+            val steps = (0 until sa.length()).mapNotNull { sa.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+            DailyMealSuggestion(
+                meal = meal,
+                recipe = MealRecipe(
+                    title = o.optString("title", meal.label).trim().ifBlank { meal.label },
+                    emoji = o.optString("emoji", meal.emoji).ifBlank { meal.emoji }.take(4),
+                    prepMinutes = o.optInt("prep_minutes", 15).coerceIn(1, 120),
+                    summary = o.optString("summary"),
+                    ingredients = ings,
+                    steps = steps,
+                ),
+            )
+        }
+        if (list.isEmpty()) throw GeminiException("Günlük menü boş döndü.")
+        return DailyMealPlan(day = day, note = json.optString("note").trim(), meals = list)
     }
 
     private fun parseIngredients(arr: JSONArray?): List<ParsedIngredient> {

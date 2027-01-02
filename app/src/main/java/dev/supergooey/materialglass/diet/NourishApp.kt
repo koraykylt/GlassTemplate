@@ -191,6 +191,35 @@ fun NourishApp(store: DietStore) {
             val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) openPhoto(photoUri) }
             val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::openPhoto) }
             fun scanWith(launch: () -> Unit) { fabOpen = false; if (store.apiKey.isBlank()) needKey = true else launch() }
+            fun requestDailyMenu(day: Long) {
+                fabOpen = false
+                if (store.apiKey.isBlank()) {
+                    needKey = true
+                    return
+                }
+                if (store.dailyMenuLoading) return
+                tab = Tab.Today
+                store.dailyMenuLoading = true
+                store.dailyMenuError = null
+                scope.launch {
+                    try {
+                        val t = store.targets
+                        val goal = store.effectiveTargetKcal(day)
+                        val plan = GeminiClient(store.apiKey, store.model).generateDailyMenu(
+                            context = coachContext(store),
+                            day = day,
+                            targetKcal = goal,
+                            targetProtein = t.protein,
+                        )
+                        store.dailyMenus[day] = plan.toJson()
+                        store.save()
+                    } catch (e: Exception) {
+                        store.dailyMenuError = e.message ?: "Günlük menü oluşturulamadı."
+                    } finally {
+                        store.dailyMenuLoading = false
+                    }
+                }
+            }
 
             val haptics = rememberNourishHaptics()
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -216,6 +245,7 @@ fun NourishApp(store: DietStore) {
                             onQuickAddMeal = { meal -> overlay = Overlay.Add(meal) },
                             onEditEntry = { entry -> editingEntry = entry },
                             onAskCoach = { q -> tab = Tab.Coach; coach.send(q, store, scope) },
+                            onSuggestDailyMenu = { requestDailyMenu(store.selectedDay) },
                         )
                         Tab.Workout -> WorkoutScreen(store, onLogWorkout = { ex -> overlay = Overlay.LogWorkout(ex) })
                         Tab.Insights -> InsightsScreen(store)
@@ -276,6 +306,7 @@ fun NourishApp(store: DietStore) {
                                 modifier = Modifier.align(Alignment.BottomEnd).then(slideAway)
                                     .windowInsetsPadding(WindowInsets.navigationBars).padding(end = 16.dp, bottom = 96.dp),
                             ) {
+                                GlassFabMenuItem({ requestDailyMenu(store.selectedDay) }, { Text("Günlük öğün öner") }, { Icon(Icons.Rounded.Restaurant, null) })
                                 GlassFabMenuItem({ fabOpen = false; overlay = Overlay.VoiceLog }, { Text("Sesli / hızlı ekle") }, { Icon(Icons.Rounded.Mic, null) })
                                 GlassFabMenuItem({ fabOpen = false; overlay = Overlay.Barcode }, { Text("Barkod okut") }, { Icon(Icons.Rounded.QrCodeScanner, null) })
                                 GlassFabMenuItem({ fabOpen = false; overlay = Overlay.MealIdeas }, { Text("Öğün & shake önerileri") }, { Icon(Icons.Rounded.AutoAwesome, null) })

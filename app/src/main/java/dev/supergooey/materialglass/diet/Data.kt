@@ -432,6 +432,13 @@ class DietStore(context: Context) {
     var goalMonths by mutableIntStateOf(3)
     /** Serialized full GoalPlan JSON (includes personalized diet menu, workout plan & body zone plan). */
     var activePlanJson by mutableStateOf("")
+    /** Per-day serialized DailyMealPlan JSON shown directly on the Today home screen. */
+    val dailyMenus = mutableStateMapOf<Long, String>()
+    var dailyMenuLoading by mutableStateOf(false)
+    var dailyMenuError by mutableStateOf<String?>(null)
+
+    fun dailyMenuOf(day: Long = selectedDay): DailyMealPlan? =
+        dailyMenus[day]?.let { DailyMealPlan.fromJson(it) }
 
     /** Short-lived Undo buffers for accidental deletions. */
     var lastDeletedEntry by mutableStateOf<Entry?>(null)
@@ -905,6 +912,7 @@ class DietStore(context: Context) {
             .putString("activePlanSummary", activePlanSummary)
             .putInt("goalMonths", goalMonths)
             .putString("activePlanJson", activePlanJson)
+            .putString("dailyMenus", JSONObject().also { o -> dailyMenus.forEach { (d, v) -> o.put(d.toString(), v) } }.toString())
             .putString("userName", userName)
             .putBoolean("onboardingDone", onboardingDone)
             .putString("healthConditions", JSONArray(healthConditions.toList()).toString())
@@ -1080,6 +1088,11 @@ class DietStore(context: Context) {
         activePlanSummary = stringPref("activePlanSummary", "")
         goalMonths = intPref("goalMonths", 3).coerceIn(1, 24)
         activePlanJson = stringPref("activePlanJson", "")
+        runCatching {
+            JSONObject(stringPref("dailyMenus", "{}")).let { o ->
+                o.keys().forEach { k -> k.toLongOrNull()?.let { d -> o.optString(k).takeIf { it.isNotBlank() }?.let { dailyMenus[d] = it } } }
+            }
+        }
         userName = stringPref("userName", "")
         onboardingDone = boolPref("onboardingDone", profileSet)
         healthConditions = stringSetPref("healthConditions", emptySet())
